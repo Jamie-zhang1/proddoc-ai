@@ -19,6 +19,8 @@ test.describe("ProdDoc AI smoke test", () => {
     await page.goto("/workspace?demo=1");
     await page.getByRole("button", {name:"跳过引导"}).click();
     await page.getByRole("button", {name:"生成 Mock 文档"}).click();
+    await expect(page.getByRole("article")).toContainText("任务协作");
+    await page.getByRole("button",{name:"编辑正文",exact:true}).click();
     const text=page.getByRole("textbox", {name:"文档正文"});
     await expect(text).toHaveValue(/任务协作/);
     const initial=await text.inputValue();
@@ -28,7 +30,7 @@ test.describe("ProdDoc AI smoke test", () => {
     await text.fill("工单流转");
     await page.getByRole("button",{name:/← 工作台/}).click();
     await expect(page).toHaveURL(/\/workspace$/);
-    await expect(text).toHaveValue("工单流转");
+    await expect(page.getByRole("article")).toContainText("工单流转");
   });
 
   test("Workspace restores a full legacy document inside the scrollable preview", async ({ page }) => {
@@ -62,6 +64,7 @@ test.describe("ProdDoc AI smoke test", () => {
 
     await page.goto("/workspace");
 
+    await page.getByRole("button",{name:"编辑正文",exact:true}).click();
     await expect(page.getByRole("textbox",{name:"文档正文"})).toHaveValue(longContent);
     await expect(page.getByRole("button", { name: /打开全文编辑/ })).toBeVisible();
     await expect(page.locator("#preview")).toHaveCount(1);

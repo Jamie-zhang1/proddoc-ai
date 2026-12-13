@@ -218,16 +218,7 @@ button:disabled{opacity:.55;cursor:not-allowed}
 .pd-entry p,.pd-side p,.pd-modal p,.pd-meta,.pd-paper p,.pd-history p,.pd-load{font-size:14px;line-height:1.65;color:var(--soft);overflow-wrap:anywhere}
 .pd-entry p{font-size:16px}
 .pd-load{margin:15vh auto;text-align:center}
-.pd-stack{position:relative;width:310px;max-width:100%;height:160px;margin:6px auto 20px;animation:pd-appear .24s}
-.pd-stack>div{display:flex;flex-direction:column;align-items:flex-start;position:absolute;background:#fff;color:#24231f;top:19px;left:0;width:118px;height:142px;border:1px solid #e3dfd5;box-shadow:0 5px 24px #44341b10;border-radius:7px;gap:7px;padding:16px;font-size:13px;transform:rotate(-2deg)}
-.pd-stack svg{padding:6px;border-radius:6px;width:30px;height:30px;background:#dcebff}
-.pd-stack>div:nth-child(2){left:auto;right:0;transform:rotate(2deg)}
-.pd-stack>div:nth-child(2) svg{background:#f5dfe9}
-.pd-stack>div:last-child{left:50%;transform:translateX(-50%);top:0;height:154px;width:128px}
-.pd-stack>div:last-child svg{background:#fcebb8}
-.pd-stack>div:last-child:after{content:'';position:absolute;right:-11px;top:18px;height:26px;width:12px;background:#fcebb8;border-radius:0 4px 4px 0}
-.pd-stack span{background:#f5dfe9;width:100%;text-align:center;font-size:32px;color:#ab8496}
-.pd-stack i,.blank-lines i{display:block;width:100%;height:4px;border-radius:5px;background:#eeeae1}
+.blank-lines i{display:block;width:100%;height:4px;border-radius:5px;background:#eeeae1}
 .pd-stack i:last-child,.blank-lines i:last-child{width:64%}
 .pd-entry .pd-actions{justify-content:center;margin-top:12px}
 .pd-actions{flex-wrap:wrap;padding:6px 0;gap:8px 16px}
@@ -352,3 +343,61 @@ button:disabled{opacity:.55;cursor:not-allowed}
 }
 @media(max-width:385px){.pd-header nav{gap:9px}.pd-brand svg{display:none}.pd-header{padding:0 10px}.pd-steps{gap:0 8px}}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
+
+/* The desk items are entry points. The document itself stays horizontal. */
+body:has(.pd-entry) .pd-header{background:transparent;border:0}
+.pd-entry{isolation:isolate;position:relative;min-height:max(660px,calc(100svh - 64px));padding:130px 0 160px;overflow:clip}
+.desk-focus{display:flex;flex-direction:column;align-items:center;gap:15px;width:min(56%,680px);animation:pd-appear .35s ease-out}
+.desk-mark{width:68px;color:#20201f;filter:drop-shadow(0 3px 3px #23150017);margin-bottom:4px}
+.desk-focus h1{font-size:clamp(32px,4.2vw,66px);font-weight:750;letter-spacing:-.055em;line-height:1.18;text-wrap:balance}
+.desk-focus p{max-width:94%;font-size:clamp(15px,1.22vw,18px);text-wrap:balance}
+.desk-focus .pd-actions{flex-wrap:wrap;gap:10px;margin:10px auto 0}
+.desk-focus .pd-actions .pd-btn{border-radius:40px;padding:0 22px;box-shadow:0 2px 3px #2315000b;transition:translate .18s}
+.desk-focus .pd-actions .pd-btn:hover{translate:0 -2px}
+.desk-focus .pd-actions .primary{color:#fff;background:#1559c8}
+.desk-focus>.pd-link{color:var(--soft);margin:-6px auto 0;font-size:14px;text-decoration:underline;text-underline-offset:4px}
+.paper-cloud{position:absolute;inset:0;pointer-events:none;z-index:-1}
+.scrap{position:absolute;top:var(--y);left:var(--x);width:clamp(88px,var(--size,12vw),204px);transform:translate(-50%,-50%) rotate(var(--r));pointer-events:auto;transition:translate .32s,scale .24s;animation:scatter .48s cubic-bezier(.2,.8,.2,1.1) calc(var(--i) * 28ms) backwards}
+.scrap svg{width:100%;display:block;filter:drop-shadow(0 4px 3px #5635121c) drop-shadow(0 1px 1px #2419011c);transition:transform .28s,filter .25s}
+.scrap:is(:hover,:focus-visible){z-index:2}
+.scrap:is(:hover,:focus-visible) svg{transform:translateY(-9px) rotate(calc(0deg - var(--r))) scale(1.1);filter:drop-shadow(0 12px 7px #43210326)}
+.scrap:is(:hover,:focus-visible)::after{content:attr(aria-label);position:absolute;top:100%;left:50%;white-space:nowrap;padding:4px 12px;border-radius:18px;background:var(--type);color:var(--sheet);font-size:13px;transform:translateX(-50%) rotate(calc(0deg - var(--r)))}
+.pd-entry:has(.primary:is(:hover,:focus-visible)) .scrap{translate:calc((50vw - var(--x)) * .06) calc((50vh - var(--y)) * .06);scale:.94}
+@keyframes scatter{from{opacity:0;transform:translate(-50%,-35%) rotate(0deg) scale(.9)}}
+.scrap.brief{--x:11%;--y:20%;--r:-13deg;--size:12vw}
+.scrap.photo{--x:27%;--y:11%;--r:9deg;--size:12vw}
+.scrap.ticket{--x:68%;--y:10%;--r:-9deg;--size:13vw}
+.scrap.review{--x:89%;--y:21%;--r:14deg;--size:12vw}
+.scrap.chart{--x:6%;--y:54%;--r:10deg;--size:13vw}
+.scrap.memo{--x:20%;--y:75%;--r:-8deg;--size:11vw}
+.scrap.file{--x:83%;--y:69%;--r:11deg;--size:13vw}
+.scrap.stamp{--x:94%;--y:44%;--r:-11deg;--size:10vw}
+.scrap.outline{--x:92%;--y:90%;--r:-9deg;--size:12vw}
+.scrap.strip{--x:33%;--y:91%;--r:10deg;--size:13vw}
+.scrap.swatches{--x:64%;--y:88%;--r:-12deg;--size:12vw}
+.scrap.pencil{--x:8%;--y:92%;--r:-12deg;--size:12vw}
+.pd-side>svg[data-kind]{width:68px;flex:none;margin-bottom:-12px;transform:rotate(-7deg)}
+.pd-work .pd-paper{border:1px solid var(--rule);border-radius:3px;background:linear-gradient(225deg,var(--desk) 17px,#ecd48d 17.5px,#ffefc6 34px,transparent 34.5px) no-repeat top right/24px 24px,var(--sheet);box-shadow:0 4px 8px #37261308,0 12px 38px #3726130a}
+.paper-caption{display:flex;align-items:center;justify-content:space-between;gap:8px;flex:none;border-bottom:1px solid var(--rule);padding:8px 0;margin-bottom:14px}
+.paper-caption button{white-space:nowrap}
+#reading-copy{flex:1 0 auto;overflow-wrap:anywhere;max-width:100%;padding:0 0 24px}
+#reading-copy h2{font-size:24px;line-height:1.4;margin:14px 0 20px;font-weight:700}
+#reading-copy h3{font-size:19px;margin:24px 0 9px;font-weight:650}
+#reading-copy p{font-size:16px;line-height:1.85;color:var(--type);white-space:pre-wrap;margin:8px 0}
+@media(max-width:900px){
+  .desk-focus{width:64%}.scrap.memo{--x:11%}.scrap.file{--x:88%}
+}
+@media(max-width:700px){
+  .pd-entry{min-height:max(678px,calc(100svh - 56px));padding:148px 0 158px}
+  .desk-focus{gap:11px;width:92%}.desk-focus .desk-mark{width:54px}
+  .desk-focus .pd-actions{flex-direction:column;gap:9px}
+  .desk-focus .pd-actions .pd-btn{width:min(236px,90%)}
+  .desk-focus p{max-width:315px;font-size:14px}.desk-focus h1{font-size:clamp(30px,8.7vw,42px)}
+  .scrap{width:clamp(78px,24vw,122px)}
+  .scrap.brief{--x:12%;--y:15%}.scrap.photo{--x:40%;--y:8%}
+  .scrap.ticket{--x:81%;--y:14%;width:32vw}.scrap.file{--x:14%;--y:86%}
+  .scrap.strip{--x:41%;--y:92%}.scrap.swatches{--x:89%;--y:85%}.scrap.pencil{--x:68%;--y:94%}
+  .scrap:is(.memo,.outline,.stamp,.chart,.review){display:none}
+  .pd-side>svg[data-kind]{width:48px}
+}
+@media(prefers-reduced-motion:reduce){.scrap:is(:hover,:focus-visible) svg{transform:none}.pd-entry:has(.primary:is(:hover,:focus-visible)) .scrap{translate:none;scale:1}}

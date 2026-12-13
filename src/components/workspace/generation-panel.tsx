@@ -12,6 +12,14 @@ type Props=PanelProps & {
   archive:()=>Promise<boolean>; open:()=>void; more:()=>void; restore:()=>void;
   busy:boolean;error:string;
 };
+function Reading({text}:{text:string}){
+  return <article id="reading-copy" aria-label="文档正文">{text.split(/\r?\n/).map((line,i)=>{
+    const heading=line.match(/^(#{1,6})\s+(.+)$/);
+    if(heading)return heading[1].length===1?<h2 key={i}>{heading[2]}</h2>:<h3 key={i}>{heading[2]}</h3>;
+    if(!line.trim())return null;
+    return <p key={i}>{line.replace(/^[-*] /,"• ").split(/(\*\*[^*]+\*\*)/g).map((part,j)=>part.startsWith("**")&&part.endsWith("**")?<strong key={j}>{part.slice(2,-2)}</strong>:part)}</p>
+  })}</article>
+}
 export function GenerationPanel({draft:d,update,tab,changeTab,archive,open,more,restore,busy,error}:Props){
   const [manual,setManual]=useState(false);
   const content=d.documentContent,has=!!content.trim();
@@ -20,7 +28,7 @@ export function GenerationPanel({draft:d,update,tab,changeTab,archive,open,more,
   const pending=d.referenceFiles.length-count;
   async function copy(text:string){
     if(await copyText(text))toast.success("已复制");
-    else{const field=document.getElementById("preview-text") as HTMLTextAreaElement|null;field?.focus();field?.select();toast.info("请手动复制选中文字")}
+    else{const field=document.getElementById("preview-text") as HTMLTextAreaElement|null;field?.focus();field?.select();const article=document.getElementById("reading-copy");if(article)window.getSelection()?.selectAllChildren(article);toast.info("请手动复制选中文字")}
   }
   return <>
     <div className="pd-switch">
@@ -37,9 +45,11 @@ export function GenerationPanel({draft:d,update,tab,changeTab,archive,open,more,
       <div className="pd-actions"><button disabled={!d.prompt} onClick={()=>copy(d.prompt)}>复制提示词</button><button onClick={()=>{changeTab("document");setManual(true)}}>粘贴正文</button></div>
     </>:<>
       {has||manual?<><h1>{d.productName||"未命名文档"}</h1>
-        <p>{modeLabels[d.sourceMode??d.generationMode]} · {content.trim().length} 字</p>
+        <div className="paper-caption"><p>{d.documentType} · {modeLabels[d.sourceMode??d.generationMode]} · {content.trim().length} 字</p>
+        <button className="pd-link" disabled={busy||!has} onClick={()=>setManual(v=>!v)}>{manual?"阅读排版":"编辑正文"}</button></div>
+        {!manual&&has?<Reading text={content}/>:<>
         <textarea id="preview-text" aria-label="文档正文" disabled={busy} placeholder="在此粘贴或输入正文" value={content}
-          onChange={e=>{setManual(true);update({documentContent:e.target.value,...(!has?{sourceMode:"prompt" as const,sourcePrompt:buildPrompt(d),sourceModule:d.moduleName}:{})})}}/>
+          onChange={e=>{setManual(true);update({documentContent:e.target.value,...(!has?{sourceMode:"prompt" as const,sourcePrompt:buildPrompt(d),sourceModule:d.moduleName}:{})})}}/></>}
         <div className="pd-actions">
           <button disabled={!has||busy} onClick={open}>打开全文编辑</button>
           <button disabled={!has} onClick={()=>copy(content)}>复制全文</button>

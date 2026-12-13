@@ -61,7 +61,7 @@ export function ModuleSelector({draft:d,update}:PanelProps){
       <button className="pd-link" onClick={()=>{if(confirm("清空模块列表？现有正文保留。"))select([])}}>清空模块</button></>}
     <h3>参考材料</h3>
     <ReferenceMaterialUploader files={d.referenceFiles} onChange={referenceFiles=>update({referenceFiles})}/>
-    <h3>对照截图</h3>
+    <h3 id="screenshots">对照截图</h3>
     <ScreenshotUploader screenshots={d.screenshots} onChange={screenshots=>update({screenshots})}/>
   </>
 }

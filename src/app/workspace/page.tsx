@@ -4,6 +4,7 @@ import {useRouter} from "next/navigation";
 import {toast} from "sonner";
 import {ModuleSelector} from "@/components/workspace/module-selector";
 import {DocumentConfig} from "@/components/workspace/document-config";
+import {PaperArt} from "@/components/paper-cloud";
 import {GenerationPanel} from "@/components/workspace/generation-panel";
 import {ExportDialog} from "@/components/document-preview";
 import {TourOverlay,isTourCompleted} from "@/components/tour-overlay";
@@ -54,7 +55,10 @@ export default function Workspace(){
       if(next.documentContent&&!next.sourcePrompt){next.sourcePrompt=next.prompt||buildPrompt(next);next.sourceMode=next.generationMode}
       set(next);setReady(true);setTour(!isTourCompleted()&&!params.has("new"));
       if(next.prompt&&!next.documentContent)setTab("prompt");
-      if(next.documentContent||next.prompt)setPane("preview");
+      const target=window.location.hash.slice(1);
+      if(target==="materials"||target==="settings"||target==="preview")setPane(target);
+      else if(target==="screenshots")setPane("materials");
+      else if(next.documentContent||next.prompt)setPane("preview");
     }
     init().catch(e=>{if(!cancelled)setLoadError(e.message||"未能恢复草稿")});
     return ()=>{cancelled=true};
@@ -68,6 +72,9 @@ export default function Workspace(){
     });
     return ()=>{current=false};
   },[d,ready]);
+  useEffect(()=>{
+    if(ready && window.location.hash==="#screenshots")document.getElementById("screenshots")?.scrollIntoView({block:"center"});
+  },[ready]);
   useEffect(()=>{if(intent)dialog.current?.showModal()},[intent]);
   async function archive(){
     if(!d.documentContent.trim()){toast.warning("请先填写正文");return false}
@@ -158,12 +165,12 @@ export default function Workspace(){
       <button onClick={()=>execute("reset")} disabled={busy}>重置</button>
     </div>
     <div className="pd-grid">
-      <aside className="pd-side" id="materials" tabIndex={-1}><ModuleSelector {...props}/></aside>
+      <aside className="pd-side" id="materials" tabIndex={-1}><PaperArt kind="file"/><ModuleSelector {...props}/></aside>
       <section className="pd-paper" id="preview" tabIndex={-1}>
         <GenerationPanel {...props} tab={tab} changeTab={setTab} archive={archive} open={()=>void openEditor()} restore={()=>execute("restore")} more={()=>setExporting(true)} busy={busy} error={error}/>
       </section>
       <aside id="settings" tabIndex={-1} className="pd-side">
-        <button className="pd-close" onClick={()=>switchPane("preview")}>关闭设置</button><DocumentConfig {...props}/>
+        <button className="pd-close" onClick={()=>switchPane("preview")}>关闭设置</button><PaperArt kind="swatches"/><DocumentConfig {...props}/>
       </aside>
     </div>
     <div className="pd-bar">
