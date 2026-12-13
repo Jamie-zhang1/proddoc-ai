@@ -272,6 +272,10 @@ export type WorkspaceModuleItem = {
 };
 
 export type WorkspaceDraft = {
+  savedAt?: string;
+  sourceMode?: GenerationMode;
+  sourcePrompt?: string;
+  sourceModule?: string;
   productName: string;
   productType: ProductType;
   targetUser: TargetUser;

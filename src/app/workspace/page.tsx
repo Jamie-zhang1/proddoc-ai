@@ -1,402 +1,186 @@
 "use client";
+import {useState,useEffect,useRef} from "react";
+import {useRouter} from "next/navigation";
+import {toast} from "sonner";
+import {ModuleSelector} from "@/components/workspace/module-selector";
+import {DocumentConfig} from "@/components/workspace/document-config";
+import {GenerationPanel} from "@/components/workspace/generation-panel";
+import {ExportDialog} from "@/components/document-preview";
+import {TourOverlay,isTourCompleted} from "@/components/tour-overlay";
+import {buildPrompt} from "@/lib/prompt-builder";
+import {generateMockDocument} from "@/lib/document-generator";
+import {defaultDraft} from "@/lib/mock-data";
+import {getWorkspaceDraftAsync,saveWorkspaceDraft,saveSnapshot,getGenerationPreferences,saveActiveDocument,
+  getActiveTemplate,detachTemplate,getModelParams,addActivity,clearActiveDocument} from "@/lib/storage";
+import {actions,modeLabels,modes,snapshot,sample} from "@/lib/workflow";
+import type {WorkspaceDraft,GenerationMode} from "@/lib/types";
 
-import { useEffect, useRef, useState } from "react";
-import dynamic from "next/dynamic";
-import { useRouter } from "next/navigation";
-import { CheckCircle2, ChevronDown, RotateCcw, X } from "lucide-react";
-import { toast } from "sonner";
-import { ModuleSelector } from "@/components/workspace/module-selector";
-import { DocumentConfig } from "@/components/workspace/document-config";
-import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
-import { buildPrompt } from "@/lib/prompt-builder";
-import {
-  defaultDraft,
-  demoProjects,
-  getTemplateInstruction,
-} from "@/lib/mock-data";
-import {
-  getActiveTemplate,
-  getGenerationPreferences,
-  getWorkspaceDraftAsync,
-  saveWorkspaceDraft,
-} from "@/lib/storage";
-import type { GenerationMode, WorkspaceDraft } from "@/lib/types";
-import { cn } from "@/lib/utils";
-import { isTourCompleted } from "@/components/tour-overlay";
-import { SkeletonCard } from "@/components/skeleton";
-
-const GenerationPanel = dynamic(
-  () => import("@/components/workspace/generation-panel").then((mod) => ({ default: mod.GenerationPanel })),
-  {
-    loading: () => (
-      <div className="space-y-4">
-        <SkeletonCard />
-      </div>
-    ),
-    ssr: false,
+type Pane="materials"|"settings"|"preview";
+type Intent=GenerationMode|"restore"|"reset";
+const steps=[["materials","材料"],["template","模板"],["settings","设置"],["preview","预览"]] as const;
+export default function Workspace(){
+  const router=useRouter();
+  const [d,set]=useState<WorkspaceDraft>(defaultDraft);
+  const [ready,setReady]=useState(false),[loadError,setLoadError]=useState("");
+  const [tour,setTour]=useState(false),[saved,setSaved]=useState("");
+  const [pane,setPane]=useState<Pane>("materials"),[tab,setTab]=useState<"prompt"|"document">("document");
+  const [exporting,setExporting]=useState(false),[intent,setIntent]=useState<Intent|null>(null);
+  const [stage,setStage]=useState(""),[error,setError]=useState("");
+  const dialog=useRef<HTMLDialogElement>(null), lock=useRef(false);
+  const latest=useRef(d);
+  const busy=!!stage;
+  function update(patch:Partial<WorkspaceDraft>){
+    setSaved('正在保存…');
+    set(prev=>({...prev,...patch}));
   }
-);
-
-const TourOverlay = dynamic(
-  () => import("@/components/tour-overlay").then((mod) => ({ default: mod.TourOverlay })),
-  { ssr: false }
-);
-
-function FlowStep({
-  index,
-  title,
-  active,
-  done,
-}: {
-  index: number;
-  title: string;
-  active?: boolean;
-  done?: boolean;
-}) {
-  return (
-    <div
-      className={cn(
-        "flex min-w-0 items-center gap-2 rounded-2xl border px-3 py-2 text-sm",
-        active || done
-          ? "border-indigo-100 bg-indigo-50 text-indigo-700 dark:border-indigo-500/20 dark:bg-indigo-500/10 dark:text-indigo-300"
-          : "border-slate-200 bg-white text-slate-500 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-400"
-      )}
-    >
-      <span
-        className={cn(
-          "flex size-7 shrink-0 items-center justify-center rounded-full text-xs font-semibold",
-          done ? "bg-indigo-600 text-white" : active ? "bg-indigo-100 text-indigo-700 dark:bg-indigo-500/20 dark:text-indigo-300" : "bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400"
-        )}
-      >
-        {done ? <CheckCircle2 className="size-4" /> : index}
-      </span>
-      <span className="truncate font-medium">{title}</span>
+  useEffect(()=>{
+    let cancelled=false;
+    async function init(){
+      const existing=await getWorkspaceDraftAsync();
+      if(cancelled)return;
+      const prefs=getGenerationPreferences(),active=getActiveTemplate();
+      let next={...defaultDraft,...(existing||prefs||{})};
+      const params=new URLSearchParams(window.location.search);
+      if(params.has("demo")&&!existing?.documentContent)next=sample();
+      if(params.has("new"))setIntent("reset");
+      if(params.has("new")||params.has("demo"))history.replaceState(history.state,"","/workspace");
+      if(active&&active.id!==next.activeTemplateId){
+        next={...next,documentType:active.documentType,outputStyle:active.outputStyle,
+          activeTemplateId:active.id,activeTemplateName:active.name,activeTemplateStructure:active.structure,customTemplate:active.customTemplate};
+      }else if(!active&&next.activeTemplateId){
+        next={...next,activeTemplateId:undefined,activeTemplateName:undefined,activeTemplateStructure:undefined,customTemplate:undefined};
+      }
+      if(!next.modules?.length&&next.moduleName)next.modules=[{parent:next.parentModule||"未分类",child:next.moduleName}];
+      if(next.documentContent&&!next.sourcePrompt){next.sourcePrompt=next.prompt||buildPrompt(next);next.sourceMode=next.generationMode}
+      set(next);setReady(true);setTour(!isTourCompleted()&&!params.has("new"));
+      if(next.prompt&&!next.documentContent)setTab("prompt");
+      if(next.documentContent||next.prompt)setPane("preview");
+    }
+    init().catch(e=>{if(!cancelled)setLoadError(e.message||"未能恢复草稿")});
+    return ()=>{cancelled=true};
+  },[]);
+  useEffect(()=>{
+    if(!ready)return;
+    latest.current=d;
+    let current=true;
+    void saveWorkspaceDraft(d).then(ok=>{
+      if(current)setSaved(ok?"已保存 · "+new Date().toLocaleTimeString("zh-CN",{hour:"2-digit",minute:"2-digit"}):"这次修改还没保存，请复制或导出");
+    });
+    return ()=>{current=false};
+  },[d,ready]);
+  useEffect(()=>{if(intent)dialog.current?.showModal()},[intent]);
+  async function archive(){
+    if(!d.documentContent.trim()){toast.warning("请先填写正文");return false}
+    const ok=await saveSnapshot(snapshot(d));
+    if(ok)toast.success("已保存一份历史版本");else toast.error("保存历史失败，请保留当前稿");
+    return ok;
+  }
+  async function openEditor(){
+    if(!await saveWorkspaceDraft(d)||!saveActiveDocument({draft:d,content:d.documentContent,initialContent:d.initialDocumentContent,
+        longPlan:d.longDocumentPlan,updatedAt:new Date().toISOString()})){
+      toast.error("草稿未保存，请复制正文或导出后再试");return;
+    }
+    router.push("/editor");
+  }
+  async function execute(mode:Intent,confirmed=false){
+    if(lock.current)return;
+    const changed=!!d.documentContent.trim()&&d.documentContent!==d.initialDocumentContent;
+    if(!confirmed&&(mode==="reset"||mode==="restore"||(changed&&mode!=="prompt"))){setIntent(mode);return}
+    if(mode==="reset"){
+      detachTemplate();clearActiveDocument();set({...defaultDraft,...getGenerationPreferences()});
+      setPane("materials");setTab("document");setError("");return;
+    }
+    if(mode==="restore"){update({documentContent:d.initialDocumentContent||""});setTab("document");return}
+    const missing=!d.productName.trim()?"productName":!d.parentModule.trim()||!d.moduleName.trim()?"child":"";
+    if(missing){
+      setPane("materials");toast.warning(missing==="child"?"请先添加一个完整模块":"请填写产品名称");
+      requestAnimationFrame(()=>document.getElementById(missing)?.focus());return;
+    }
+    const omitted=d.referenceFiles.filter(f=>f.status!=="parsed");
+    if(omitted.length&&!confirm("以下材料未解析完成或解析失败。只使用就绪材料继续？\n"+omitted.map(f=>f.name).join("\n")))return;
+    lock.current=true;setError("");setPane("preview");
+    const prompt=buildPrompt(d);
+    try{
+      if(mode==="prompt"){
+        update({prompt,generationMode:mode});setTab("prompt");
+        addActivity({type:"prompt",title:d.moduleName+" · 提示词",description:d.documentType,productName:d.productName,moduleName:d.moduleName,content:prompt});
+        return;
+      }
+      let text="";
+      if(mode==="api"){
+        if(!navigator.onLine)throw Error("网络已断开，请联网后重试。");
+        for(let retry=0;retry<2;retry++){
+          const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),120000);
+          try{
+            setStage(retry?"正在重试连接…":"等待模型返回…");
+            const res=await fetch("/api/generate",{method:"POST",headers:{"Content-Type":"application/json"},
+              body:JSON.stringify({prompt,mode:"document",documentType:d.documentType,temperature:getModelParams().temperature}),signal:controller.signal});
+            setStage("正在读取正文…");
+            const data=await res.json().catch(()=>({error:"返回格式无法解析。"}));
+            if(!res.ok||typeof data?.content!=="string"||!data.content.trim())throw Error(res.status===429?"请求过于频繁，请稍后重试。":data?.error||"没有返回有效正文。");
+            text=data.content;break;
+          }catch(e){
+            if(e instanceof TypeError&&retry===0)continue;
+            if(controller.signal.aborted)throw Error("等待超过 120 秒，请重试。");
+            throw e;
+          }finally{clearTimeout(timer)}
+        }
+      }else{
+        text=generateMockDocument({...d,prompt});
+      }
+      if(latest.current.documentContent!==d.documentContent)throw Error("正文已更改，旧请求没有覆盖当前文档。");
+      update({prompt,generationMode:mode,documentContent:text,initialDocumentContent:text,sourceMode:mode,sourcePrompt:prompt,sourceModule:d.moduleName});
+      setTab("document");setPane("preview");
+      addActivity({type:mode==="api"?"api-call":"document",title:modeLabels[mode]+" · "+d.moduleName,
+        description:d.documentType,productName:d.productName,moduleName:d.moduleName});
+    }catch(e){setError(e instanceof Error?e.message:"未能生成正文，请重试。")}
+    finally{lock.current=false;setStage("")}
+  }
+  useEffect(()=>{
+    function shortcut(e:KeyboardEvent){
+      if(!ready||intent||exporting||document.querySelector("dialog[open]")||e.repeat||e.isComposing||e.keyCode===229||!(e.ctrlKey||e.metaKey))return;
+      if(e.key.toLowerCase()==="s"){e.preventDefault();void archive()}
+      if(e.key==="Enter"){e.preventDefault();void execute(e.shiftKey?"api":"prompt")}
+    }
+    window.addEventListener("keydown",shortcut);return()=>window.removeEventListener("keydown",shortcut);
+  });
+  if(!ready)return <p className="pd-load" role="status">{loadError||"正在恢复草稿…"}</p>;
+  const props={draft:d,update};
+  function switchPane(target:Pane){
+    setPane(target);
+    requestAnimationFrame(()=>document.querySelector<HTMLElement>("#"+target)?.focus({preventScroll:true}));
+  }
+  return <main className="pd-work" data-pane={pane}>
+    {tour&&<TourOverlay onFinish={()=>setTour(false)}/>}
+    <div className="pd-steps">
+      {steps.map(([v,name],i)=><button key={v} aria-pressed={pane===v} onClick={()=>v==="template"?router.push("/templates"):switchPane(v)}><small>0{i+1}</small>{name}</button>)}
+      <span role="status">{saved}</span>
+      <button onClick={()=>execute("reset")} disabled={busy}>重置</button>
     </div>
-  );
-}
-
-export default function WorkspacePage() {
-  const [draft, setDraft] = useState<WorkspaceDraft>(defaultDraft);
-  const [selectedProjectId, setSelectedProjectId] = useState("");
-  const [draftReady, setDraftReady] = useState(false);
-  const [activeTemplateName, setActiveTemplateName] = useState<string | null>(null);
-  const [showResetConfirm, setShowResetConfirm] = useState(false);
-  const [showTour, setShowTour] = useState(false);
-  const [showModePopover, setShowModePopover] = useState(false);
-  const modePopoverRef = useRef<HTMLDivElement>(null);
-  const userInteractedRef = useRef(false);
-  const router = useRouter();
-
-  useEffect(() => {
-    const timer = window.setTimeout(() => {
-      if (!isTourCompleted()) {
-        setShowTour(true);
-      }
-
-      void (async () => {
-        const restored = await getWorkspaceDraftAsync();
-        if (restored && !userInteractedRef.current) {
-          setDraft(restored);
-          const matchedProject = demoProjects.find((project) => project.productName === restored.productName);
-          if (matchedProject) setSelectedProjectId(matchedProject.id);
-        } else if (!userInteractedRef.current) {
-          const preferences = getGenerationPreferences();
-          if (preferences) {
-            setDraft((current) => ({
-              ...current,
-              generationMode: preferences.generationMode,
-              documentType: preferences.documentType,
-              detailLevel: preferences.detailLevel,
-              outputStyle: preferences.outputStyle,
-            }));
-          }
-        }
-
-        const activeTemplate = getActiveTemplate();
-        if (activeTemplate && !userInteractedRef.current) {
-          setActiveTemplateName(activeTemplate.name);
-          setDraft((current) => ({
-            ...current,
-            documentType: activeTemplate.documentType,
-            outputStyle: activeTemplate.outputStyle,
-            activeTemplateId: activeTemplate.id,
-            activeTemplateName: activeTemplate.name,
-            activeTemplateStructure: activeTemplate.structure,
-            customTemplate: activeTemplate.customTemplate,
-            referenceWriting: current.referenceWriting.includes(activeTemplate.name)
-              ? current.referenceWriting
-              : `${current.referenceWriting}\n${getTemplateInstruction(activeTemplate)}`,
-          }));
-          toast.success(`已应用「${activeTemplate.name}」`);
-        }
-      })();
-
-      setDraftReady(true);
-    }, 0);
-
-    return () => window.clearTimeout(timer);
-  }, []);
-
-  // Close mode popover on outside click
-  // Close mode popover on outside click
-  useEffect(() => {
-    if (!showModePopover) return;
-    function handleClickOutside(e: MouseEvent) {
-      if (modePopoverRef.current && !modePopoverRef.current.contains(e.target as Node)) {
-        setShowModePopover(false);
-      }
-    }
-    document.addEventListener("mousedown", handleClickOutside);
-    return () => document.removeEventListener("mousedown", handleClickOutside);
-  }, [showModePopover]);
-
-  // Close reset dialog on Escape
-  useEffect(() => {
-    if (!showResetConfirm) return;
-    function handleKeyDown(e: KeyboardEvent) {
-      if (e.key === "Escape") {
-        setShowResetConfirm(false);
-      }
-    }
-    document.addEventListener("keydown", handleKeyDown);
-    return () => document.removeEventListener("keydown", handleKeyDown);
-  }, [showResetConfirm]);
-
-  useEffect(() => {
-    if (!draftReady) return;
-    saveWorkspaceDraft(draft);
-  }, [draft, draftReady]);
-
-  const selectedProject =
-    demoProjects.find((project) => project.id === selectedProjectId) ?? demoProjects[0];
-
-  function updateDraft<T extends keyof WorkspaceDraft>(key: T, value: WorkspaceDraft[T]) {
-    userInteractedRef.current = true;
-    setDraft((current) => ({ ...current, [key]: value }));
-  }
-
-  function handleClear() {
-    userInteractedRef.current = true;
-    setDraft({ ...defaultDraft, prompt: "", documentContent: "", screenshots: [], referenceFiles: [], modules: [] });
-    setSelectedProjectId("");
-    setActiveTemplateName(null);
-    toast.success("工作区已清空");
-  }
-
-  const stepOneDone = Boolean(draft.productName && draft.parentModule && draft.moduleName);
-  const stepTwoDone = Boolean(draft.documentType && draft.outputStyle && draft.detailLevel);
-  const stepThreeDone = Boolean(draft.prompt || draft.generationMode === "api" || draft.generationMode === "mock");
-  const stepFourDone = Boolean(draft.documentContent);
-
-  return (
-    <>
-      {showTour ? <TourOverlay /> : null}
-
-      <main className="page-shell min-h-[calc(100vh-4rem)]">
-        <section className="mb-6 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm dark:border-slate-800 dark:bg-slate-900">
-          <div className="flex flex-col gap-5 xl:flex-row xl:items-end xl:justify-between">
-            <div>
-              <h1 className="text-3xl font-bold tracking-tight text-slate-900 dark:text-slate-100">文档生成工作台</h1>
-              <p className="mt-2 text-sm leading-6 text-slate-600 dark:text-slate-400">
-                选择模块，配置内容，生成提示词和 Mock 文档，最后保存或导出 Word。
-              </p>
-            </div>
-            <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
-              <div className="grid gap-2 sm:grid-cols-4 xl:min-w-[720px]">
-                <FlowStep index={1} title="选择模块" active={!stepOneDone} done={stepOneDone} />
-                <FlowStep index={2} title="配置内容" active={stepOneDone && !stepTwoDone} done={stepTwoDone} />
-                <FlowStep index={3} title="选择模式" active={stepTwoDone && !stepThreeDone} done={stepThreeDone} />
-                <FlowStep index={4} title="生成导出" active={stepThreeDone && !stepFourDone} done={stepFourDone} />
-              </div>
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                className="shrink-0 rounded-xl"
-                onClick={() => setShowResetConfirm(true)}
-              >
-                <RotateCcw className="size-4" />
-                重置工作区
-              </Button>
-            </div>
-          </div>
-
-          {activeTemplateName && (
-            <div className="mt-5 flex items-center gap-2 rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800 dark:border-emerald-500/30 dark:bg-emerald-500/10 dark:text-emerald-300">
-              <CheckCircle2 className="size-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
-              <span>已应用「{activeTemplateName}」</span>
-              <button
-                type="button"
-                onClick={() => {
-                  setActiveTemplateName(null);
-                  toast.info("模板已移除");
-                }}
-                className="ml-1 inline-flex items-center gap-1 rounded-full border border-emerald-300 px-2 py-0.5 text-xs font-medium text-emerald-700 transition hover:bg-emerald-100 dark:border-emerald-500/40 dark:text-emerald-300 dark:hover:bg-emerald-500/20"
-                aria-label="移除当前模板"
-              >
-                <X className="size-3" />
-                移除
-              </button>
-            </div>
-          )}
-
-          <div className="mt-5 grid gap-2 text-sm sm:grid-cols-2 lg:grid-cols-4">
-            {/* 产品名称 - 点击聚焦输入框 */}
-            <button
-              type="button"
-              onClick={() => {
-                const el = document.getElementById("product-name-input");
-                if (el) {
-                  el.scrollIntoView({ behavior: "smooth", block: "center" });
-                  (el as HTMLInputElement).focus();
-                }
-              }}
-              className="rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 text-left transition hover:border-indigo-200 hover:bg-indigo-50/50 dark:border-slate-800 dark:bg-slate-950 dark:hover:border-indigo-500/30 dark:hover:bg-indigo-500/5"
-            >
-              <div className="text-xs text-slate-400">产品名称</div>
-              <div className="mt-1 truncate font-medium text-slate-900 dark:text-slate-100">
-                {draft.productName || "未填写"}
-              </div>
-            </button>
-
-            {/* 功能模块 - 点击滚动到模块区域 */}
-            <button
-              type="button"
-              onClick={() => {
-                const el = document.getElementById("module-section");
-                if (el) {
-                  el.scrollIntoView({ behavior: "smooth", block: "center" });
-                }
-              }}
-              className="rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 text-left transition hover:border-indigo-200 hover:bg-indigo-50/50 dark:border-slate-800 dark:bg-slate-950 dark:hover:border-indigo-500/30 dark:hover:bg-indigo-500/5"
-            >
-              <div className="text-xs text-slate-400">功能模块</div>
-              <div className="mt-1 truncate font-medium text-slate-900 dark:text-slate-100">
-                {draft.moduleName || "未选择"}
-              </div>
-            </button>
-
-            {/* 当前模板 - 点击跳转模板页 */}
-            <button
-              type="button"
-              onClick={() => router.push("/templates")}
-              className="rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 text-left transition hover:border-indigo-200 hover:bg-indigo-50/50 dark:border-slate-800 dark:bg-slate-950 dark:hover:border-indigo-500/30 dark:hover:bg-indigo-500/5"
-            >
-              <div className="text-xs text-slate-400">当前模板</div>
-              <div className="mt-1 truncate font-medium text-slate-900 dark:text-slate-100">
-                {activeTemplateName || draft.activeTemplateName || "未选择"}
-              </div>
-            </button>
-
-            {/* 生成模式 - 点击弹出选择 */}
-            <div className="relative" ref={modePopoverRef}>
-              <button
-                type="button"
-                onClick={() => setShowModePopover((prev) => !prev)}
-                className="flex w-full items-center justify-between rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 text-left transition hover:border-indigo-200 hover:bg-indigo-50/50 dark:border-slate-800 dark:bg-slate-950 dark:hover:border-indigo-500/30 dark:hover:bg-indigo-500/5"
-              >
-                <div>
-                  <div className="text-xs text-slate-400">生成模式</div>
-                  <div className="mt-1 truncate font-medium text-slate-900 dark:text-slate-100">
-                    {draft.generationMode === "api" ? "API 自动生成" : draft.generationMode === "mock" ? "Mock 文档" : "复制提示词"}
-                  </div>
-                </div>
-                <ChevronDown className="size-4 shrink-0 text-slate-400" />
-              </button>
-              {showModePopover && (
-                <div className="absolute right-0 top-full z-50 mt-1 w-full min-w-[160px] overflow-hidden rounded-xl border border-slate-200 bg-white shadow-lg dark:border-slate-700 dark:bg-slate-900">
-                  {([
-                    { mode: "prompt" as GenerationMode, label: "复制提示词", desc: "生成后手动粘贴" },
-                    { mode: "api" as GenerationMode, label: "API 自动生成", desc: "调用模型生成正文" },
-                    { mode: "mock" as GenerationMode, label: "Mock 文档", desc: "本地模拟生成" },
-                  ]).map((option) => (
-                    <button
-                      key={option.mode}
-                      type="button"
-                      onClick={() => {
-                        updateDraft("generationMode", option.mode);
-                        setShowModePopover(false);
-                      }}
-                      className={cn(
-                        "flex w-full flex-col px-4 py-2.5 text-left text-sm transition hover:bg-indigo-50 dark:hover:bg-indigo-500/10",
-                        draft.generationMode === option.mode && "bg-indigo-50 dark:bg-indigo-500/10"
-                      )}
-                    >
-                      <span className="font-medium text-slate-900 dark:text-slate-100">{option.label}</span>
-                      <span className="text-xs text-slate-500 dark:text-slate-400">{option.desc}</span>
-                    </button>
-                  ))}
-                </div>
-              )}
-            </div>
-          </div>
-        </section>
-
-        <section className="grid gap-6 lg:grid-cols-[14rem_minmax(0,1fr)] xl:grid-cols-[18rem_minmax(0,1fr)_24rem]">
-          <ModuleSelector
-            draft={draft}
-            onUpdateDraft={updateDraft}
-          />
-
-          <DocumentConfig
-            draft={draft}
-            activeTemplateName={activeTemplateName}
-            onUpdateDraft={updateDraft}
-          />
-
-          <div className="hidden xl:block">
-            <GenerationPanel
-              draft={draft}
-              onUpdateDraft={updateDraft}
-              onClear={handleClear}
-              activeTemplateName={activeTemplateName}
-            />
-          </div>
-        </section>
-
-        {/* Mobile: GenerationPanel below the grid */}
-        <div className="mt-6 xl:hidden">
-          <GenerationPanel
-            draft={draft}
-            onUpdateDraft={updateDraft}
-            onClear={handleClear}
-            activeTemplateName={activeTemplateName}
-          />
-        </div>
-      </main>
-
-      {/* Reset Confirmation Dialog */}
-      {showResetConfirm ? (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm" role="dialog" aria-modal="true" aria-label="重置确认">
-          <div className="mx-4 w-full max-w-sm rounded-2xl border border-slate-200 bg-white p-5 shadow-xl dark:border-slate-800 dark:bg-slate-900">
-            <h3 className="text-base font-semibold text-slate-900 dark:text-slate-100">确定要清空所有内容吗？</h3>
-            <p className="mt-2 text-sm text-slate-500 dark:text-slate-400">
-              这将重置所有配置和生成结果，操作不可撤销。
-            </p>
-            <div className="mt-5 flex gap-3">
-              <Button
-                type="button"
-                variant="ghost"
-                className="flex-1 rounded-xl"
-                onClick={() => setShowResetConfirm(false)}
-              >
-                取消
-              </Button>
-              <Button
-                type="button"
-                className="flex-1 rounded-xl bg-rose-600 hover:bg-rose-500"
-                onClick={() => {
-                  handleClear();
-                  setShowResetConfirm(false);
-                }}
-              >
-                确认重置
-              </Button>
-            </div>
-          </div>
-        </div>
-      ) : null}
-    </>
-  );
+    <div className="pd-grid">
+      <aside className="pd-side" id="materials" tabIndex={-1}><ModuleSelector {...props}/></aside>
+      <section className="pd-paper" id="preview" tabIndex={-1}>
+        <GenerationPanel {...props} tab={tab} changeTab={setTab} archive={archive} open={()=>void openEditor()} restore={()=>execute("restore")} more={()=>setExporting(true)} busy={busy} error={error}/>
+      </section>
+      <aside id="settings" tabIndex={-1} className="pd-side">
+        <button className="pd-close" onClick={()=>switchPane("preview")}>关闭设置</button><DocumentConfig {...props}/>
+      </aside>
+    </div>
+    <div className="pd-bar">
+      <span>{d.productName||"未命名产品"}　/　{d.moduleName||"未选模块"} · {modeLabels[d.generationMode]}</span>
+      <details><summary>更多</summary><div>{modes.filter(m=>m!==d.generationMode).map(m=><button disabled={busy} key={m} onClick={e=>{e.currentTarget.closest("details")?.removeAttribute("open");void execute(m)}}>{actions[m]}</button>)}
+        <button onClick={()=>archive()}>保存历史</button></div></details>
+      <button className="pd-btn primary" disabled={busy} onClick={()=>execute(d.generationMode)}>{stage||actions[d.generationMode]}</button>
+    </div>
+    {exporting&&<ExportDialog draft={d} onClose={()=>setExporting(false)}/>}
+    {intent&&<dialog ref={dialog} className="pd-modal" onCancel={()=>setIntent(null)}>
+      <h2>{intent==="reset"?"重置工作区":intent==="restore"?"恢复初稿":"重新生成正文"}</h2>
+      <p>{intent==="reset"?"清空本轮材料、设置与正文。已保存的历史和模板保留。":"本次操作将替换当前精修内容。"}</p>
+      <div className="pd-actions">
+        <button autoFocus onClick={()=>setIntent(null)}>取消</button>
+        {d.documentContent.trim()&&<button onClick={async()=>{if(await archive()){setIntent(null);await execute(intent,true)}}}>保存历史后{intent==="reset"?"重置":intent==="restore"?"恢复":"生成"}</button>}
+        <button onClick={()=>{setIntent(null);void execute(intent,true)}}>{intent==="reset"?"确认重置":intent==="restore"?"放弃改动并恢复":"放弃改动并生成"}</button>
+      </div>
+    </dialog>}
+  </main>
 }

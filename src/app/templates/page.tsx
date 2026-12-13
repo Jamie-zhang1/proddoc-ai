@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import Link from "next/link";
+import {useRouter} from "next/navigation";
 import { GalleryHorizontalEnd, Layers3, Search, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { EmptyState } from "@/components/empty-state";
@@ -12,9 +12,9 @@ import { TemplateImporter } from "@/components/template-importer";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { getTemplateConfig, templates } from "@/lib/mock-data";
+import { documentTypes, getTemplateConfig, templates } from "@/lib/mock-data";
 import {
-  deleteCustomTemplate,
+  detachTemplate,deleteCustomTemplate,
   getActiveTemplate,
   getCustomTemplates,
   saveActiveTemplate,
@@ -33,6 +33,7 @@ const templateCategoryMap: Record<string, string> = {
 };
 
 export default function TemplatesPage() {
+  const router=useRouter();
   const [activeTemplateId, setActiveTemplateId] = useState<string | null>(null);
   const [customTemplates, setCustomTemplates] = useState<CustomTemplate[]>([]);
   const [searchQuery, setSearchQuery] = useState("");
@@ -62,7 +63,9 @@ export default function TemplatesPage() {
   }, [searchQuery, activeFilter]);
 
   function enableCustomTemplate(template: CustomTemplate) {
-    const config = getTemplateConfig(templates[0]);
+    const config = getTemplateConfig(templates.find(t=>templateCategoryMap[t.id]===template.documentType)??templates[0]);
+    const docType=documentTypes.find(t=>t===template.documentType)||config.documentType;
+    if(!window.confirm("将使用"+docType+"的文档结构与写作规则，已有正文保留。继续吗？"))return;
     const structure = template.outline.map((item) => item.titlePattern).filter(Boolean);
     const saved = saveActiveTemplate({
       id: template.id,
@@ -70,7 +73,7 @@ export default function TemplatesPage() {
       scenario: template.description,
       structure: structure.length ? structure : ["功能概述", "页面说明", "操作流程", "注意事项"],
       audience: ["自定义"],
-      ...config,
+      ...config,documentType:docType,
       customTemplate: template,
     });
 
@@ -79,7 +82,7 @@ export default function TemplatesPage() {
       return;
     }
 
-    setActiveTemplateId(template.id);
+    setActiveTemplateId(template.id);router.push("/workspace");
     toast.success(`已启用「${template.name}」`);
   }
 
@@ -88,10 +91,13 @@ export default function TemplatesPage() {
     if (!confirmed) return;
     const nextTemplates = deleteCustomTemplate(template.id);
     setCustomTemplates(nextTemplates);
-    if (activeTemplateId === template.id) setActiveTemplateId(null);
+    if(activeTemplateId===template.id){detachTemplate();setActiveTemplateId(null)}
     toast.success("自定义模板已删除");
   }
 
+  const visibleCustom=customTemplates.filter(t=>
+    (activeFilter==="全部"||t.documentType===activeFilter)&&
+    [t.name,t.description].join(" ").toLowerCase().includes(searchQuery.trim().toLowerCase()));
   const activeName =
     templates.find((template) => template.id === activeTemplateId)?.name ||
     customTemplates.find((template) => template.id === activeTemplateId)?.name ||
@@ -109,7 +115,7 @@ export default function TemplatesPage() {
               选择一种文档模板
             </h1>
             <p className="mt-3 text-sm leading-7 text-slate-600 dark:text-slate-400">
-              模板会影响 Workspace 的文档类型、输出风格和提示词结构。现在也可以从旧说明书中解析出可复用的自定义模板。
+              启用后将调整文档类型、写作风格和结构。现有正文会保留。
             </p>
           </div>
           <div className="grid min-w-64 gap-2 rounded-2xl border border-indigo-100 bg-indigo-50 p-4 dark:border-indigo-500/20 dark:bg-indigo-500/10">
@@ -118,15 +124,11 @@ export default function TemplatesPage() {
               当前启用
             </div>
             <div className="text-sm text-slate-600 dark:text-slate-400">{activeName}</div>
+            {activeTemplateId&&<button className="pd-link" onClick={()=>{detachTemplate();setActiveTemplateId(null)}}>解除本次关联</button>}
+            <a href="#extract" className="pd-link">从旧文档提取模板</a>
           </div>
         </div>
-        <IllustrationImage
-          src="/images/template-documents.svg"
-          alt="文档模板插画"
-          width={300}
-          height={242}
-          className="mt-4 lg:hidden"
-        />
+
       </MotionSection>
 
       {/* Search and Filter */}
@@ -210,7 +212,7 @@ export default function TemplatesPage() {
         )}
       </MotionSection>
 
-      {customTemplates.length ? (
+      {visibleCustom.length ? (
         <MotionSection className="space-y-4">
           <div>
             <Badge variant="secondary" className="mb-2 bg-indigo-50 text-indigo-700 dark:bg-indigo-500/10 dark:text-indigo-300">
@@ -221,7 +223,7 @@ export default function TemplatesPage() {
             </h2>
           </div>
           <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
-            {customTemplates.map((template) => (
+            {visibleCustom.map((template) => (
               <div
                 key={template.id}
                 className="hover-lift flex h-full flex-col rounded-2xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900"
@@ -277,7 +279,7 @@ export default function TemplatesPage() {
       ) : null}
 
       <MotionSection>
-        <TemplateImporter onSaved={() => setCustomTemplates(getCustomTemplates())} />
+        <div id="extract"><TemplateImporter onSaved={() => setCustomTemplates(getCustomTemplates())} /></div>
       </MotionSection>
     </main>
   );

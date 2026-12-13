@@ -58,9 +58,9 @@ export function ScreenshotUploader({ screenshots, onChange }: ScreenshotUploader
         <div className="flex size-11 items-center justify-center rounded-lg bg-white text-slate-700 shadow-sm ring-1 ring-zinc-200">
           <UploadCloud className="size-5" />
         </div>
-        <div className="mt-3 text-sm font-medium text-zinc-950">上传页面截图</div>
+        <div className="mt-3 text-sm font-medium text-zinc-950">添加对照截图</div>
         <div className="mt-1 text-xs leading-5 text-zinc-500">
-          支持多张图片，仅用于辅助组织提示词和文档说明，不进行 OCR。
+          仅供对照。需要识别文字，请添加参考材料。
         </div>
         <input
           type="file"

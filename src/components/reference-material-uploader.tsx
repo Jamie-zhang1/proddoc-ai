@@ -235,10 +235,10 @@ export function ReferenceMaterialUploader({ files, onChange }: ReferenceMaterial
           <UploadCloud className="size-5" />
         </div>
         <div className="mt-3 text-sm font-semibold text-slate-950 dark:text-slate-100">
-          上传参考说明书、文档或截图
+          添加参考材料
         </div>
         <div className="mt-1 max-w-md text-xs leading-5 text-slate-500 dark:text-slate-400">
-          支持 TXT、Markdown、Word、PDF 和图片。系统会在浏览器中提取文本，图片会自动进行 OCR，解析内容会进入后续提示词。
+          支持 TXT、Markdown、DOCX、PDF 和图片。图片会识别文字，已解析材料会进入提示词。
         </div>
         <input
           type="file"

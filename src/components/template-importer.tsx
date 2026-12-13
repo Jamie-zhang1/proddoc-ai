@@ -1,10 +1,10 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { FileUp, Loader2, Save, Sparkles } from "lucide-react";
 import { toast } from "sonner";
 import { CharacterCount } from "@/components/character-count";
-import { ProgressBar } from "@/components/progress-bar";
+
 import { ReferenceMaterialUploader } from "@/components/reference-material-uploader";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -27,149 +27,59 @@ export function TemplateImporter({ onSaved }: TemplateImporterProps) {
   const [files, setFiles] = useState<ReferenceFile[]>([]);
   const [requirement, setRequirement] = useState("");
   const [extracting, setExtracting] = useState(false);
-  const [parseProgress, setParseProgress] = useState(0);
-  const [parseStep, setParseStep] = useState("");
+  const [recovery,setRecovery]=useState<ReturnType<typeof getTemplateParseState>>(null);
   const [template, setTemplate] = useState<CustomTemplate | null>(null);
-  const progressTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
-
-  const parsedFiles = files.filter((file) => file.status === "parsed" && file.extractedText.trim());
+  const [excluded,exclude]=useState<string[]>([]);
+  const readyFiles=files.filter(file=>file.status==="parsed"&&file.extractedText.trim());
+  const parsedFiles=readyFiles.filter(file=>!excluded.includes(file.id));
   const sourceText = parsedFiles.map((file) => `文件：${file.name}\n${file.extractedText}`).join("\n\n---\n\n");
   const sourceFileName = parsedFiles.map((file) => file.name).join("、") || files[0]?.name || "旧说明书";
 
-  // Restore parse state on mount
-  useEffect(() => {
-    const saved = getTemplateParseState();
-    if (saved && saved.isParsing) {
-      setExtracting(true);
-      setParseProgress(saved.progress);
-      setParseStep("正在恢复上次解析...");
-      // Re-trigger extraction
-      void extractTemplateFromState(saved.sourceText, saved.fileName);
-    } else if (saved && saved.result) {
-      // Previous parse completed but wasn't saved
-      setParseProgress(100);
-      setParseStep("解析完成");
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  useEffect(()=>{
+    const id=window.setTimeout(()=>{
+      const saved=getTemplateParseState();
+      if(saved?.template)setTemplate(saved.template);
+      else if(saved?.sourceText)setRecovery(saved);
+      if(saved?.requirement)setRequirement(saved.requirement);
+    },0);
+    return ()=>window.clearTimeout(id);
+  },[]);
 
-  // Save parse state when it changes
-  useEffect(() => {
-    if (extracting && sourceText.trim()) {
-      saveTemplateParseState({
-        isParsing: true,
-        progress: parseProgress,
-        sourceText,
-        fileName: sourceFileName,
-      });
-    }
-  }, [extracting, parseProgress, sourceText, sourceFileName]);
-
-  function simulateProgress(onComplete: () => Promise<void>) {
-    setParseProgress(0);
-    setParseStep("上传文件...");
-
-    const steps = [
-      { at: 10, label: "上传文件..." },
-      { at: 30, label: "解析结构..." },
-      { at: 60, label: "提取模板..." },
-      { at: 85, label: "生成模板规则..." },
-    ];
-    let stepIdx = 0;
-
-    if (progressTimerRef.current) clearInterval(progressTimerRef.current);
-    progressTimerRef.current = setInterval(() => {
-      setParseProgress((prev) => {
-        if (prev >= 95) return prev;
-        const next = prev + Math.random() * 5 + 2;
-        // Update step label
-        while (stepIdx < steps.length && next >= steps[stepIdx].at) {
-          setParseStep(steps[stepIdx].label);
-          stepIdx++;
-        }
-        return Math.min(95, next);
-      });
-    }, 400);
-
-    void onComplete().finally(() => {
-      if (progressTimerRef.current) clearInterval(progressTimerRef.current);
-      setParseProgress(100);
-      setParseStep("完成");
-    });
-  }
-
-  async function extractTemplateFromState(srcText: string, fileName: string) {
+  async function extractTemplate(text=sourceText,fileName=sourceFileName) {
+    if(!text.trim()||extracting)return;
+    if(!navigator.onLine){toast.warning("请联网后再提取模板");return}
+    if(template&&!confirm("重新解析将替换下方模板草稿，已保存的模板不受影响。继续吗？"))return;
+    const pending={isParsing:true,progress:0,sourceText:text,fileName,requirement};
+    if(!saveTemplateParseState(pending))toast.warning("未能保存解析进度，请保持此页面打开");
     setExtracting(true);
-    try {
-      const response = await fetch("/api/templates/extract", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          sourceText: srcText,
-          fileName,
-          userRequirement: requirement,
-        }),
+    try{
+      const response=await fetch("/api/templates/extract",{
+        method:"POST",headers:{"Content-Type":"application/json"},
+        body:JSON.stringify({sourceText:text,fileName,userRequirement:requirement}),
+        signal:AbortSignal.timeout(120000),
       });
-      const data = (await response.json().catch(() => ({
-        ok: false,
-        error: "模板解析结果无法读取。",
-      }))) as TemplateExtractResponse;
-
-      if (!response.ok || !data.ok || !data.template) {
-        throw new Error(data.error || "模板解析失败，请稍后重试。");
-      }
-
+      const data=await response.json().catch(()=>({ok:false,error:"模板解析结果无法读取。"})) as TemplateExtractResponse;
+      if(!response.ok||!data.ok||!data.template)throw Error(data.error||"模板解析失败，请稍后重试。");
       setTemplate(data.template);
-      clearTemplateParseState();
-      toast.success("已从旧文件中解析出可复用模板");
-    } catch (error) {
-      toast.error(error instanceof Error ? error.message : "模板解析失败，请稍后重试。");
-    } finally {
-      setExtracting(false);
-    }
-  }
-
-  async function extractTemplate() {
-    if (!sourceText.trim()) {
-      toast.warning("请先上传并完成解析至少一个旧文件");
-      return;
-    }
-
-    setExtracting(true);
-    simulateProgress(async () => {
-      try {
-        const response = await fetch("/api/templates/extract", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            sourceText,
-            fileName: sourceFileName,
-            userRequirement: requirement,
-          }),
-        });
-        const data = (await response.json().catch(() => ({
-          ok: false,
-          error: "模板解析结果无法读取。",
-        }))) as TemplateExtractResponse;
-
-        if (!response.ok || !data.ok || !data.template) {
-          throw new Error(data.error || "模板解析失败，请稍后重试。");
-        }
-
-        setTemplate(data.template);
+      setRecovery(null);
+      if(!saveTemplateParseState({...pending,isParsing:false,sourceText:"",progress:100,template:data.template})){
         clearTemplateParseState();
-        toast.success("已从旧文件中解析出可复用模板");
-      } catch (error) {
-        toast.error(error instanceof Error ? error.message : "模板解析失败，请稍后重试。");
-      } finally {
-        setExtracting(false);
+        toast.warning("模板草稿未能自动保存，请手动保存模板。");
       }
-    });
+      toast.success("已提取模板，请核对后保存");
+    }catch(error){
+      setRecovery(pending);
+      toast.error(error instanceof Error?error.message:"模板解析失败，请稍后重试。");
+    }finally{setExtracting(false)}
   }
 
   function updateTemplate(patch: Partial<CustomTemplate>) {
     if (!template) return;
-    setTemplate({ ...template, ...patch, updatedAt: new Date().toISOString() });
+    const next={...template,...patch,updatedAt:new Date().toISOString()};
+    setTemplate(next);
+    if(!saveTemplateParseState({isParsing:false,progress:100,sourceText:"",fileName:sourceFileName,template:next,requirement})){
+      toast.warning("最新修改尚未保存，请先保存模板。");
+    }
   }
 
   function saveTemplate() {
@@ -184,6 +94,7 @@ export function TemplateImporter({ onSaved }: TemplateImporterProps) {
       return;
     }
 
+    clearTemplateParseState();setRecovery(null);
     toast.success("已保存为自定义模板");
     onSaved?.(template);
   }
@@ -207,7 +118,16 @@ export function TemplateImporter({ onSaved }: TemplateImporterProps) {
         </div>
       </div>
 
+      {recovery&&!extracting&&<div className="pd-warning">
+        <p>上次解析未完成 · {recovery.fileName}</p>
+        <button className="pd-btn" onClick={()=>void extractTemplate(recovery.sourceText,recovery.fileName)}>继续解析上次的材料</button>
+        <button className="pd-btn" onClick={()=>{clearTemplateParseState();setRecovery(null)}}>放弃恢复</button>
+      </div>}
       <ReferenceMaterialUploader files={files} onChange={setFiles} />
+      {readyFiles.map(f=><label className="pd-radio" key={f.id}>
+        <input type="checkbox" checked={!excluded.includes(f.id)}
+          onChange={e=>exclude(e.target.checked?excluded.filter(id=>id!==f.id):[...excluded,f.id])}/>{f.name}
+      </label>)}
 
       <div className="space-y-2">
         <Label className="text-sm font-medium text-slate-700 dark:text-slate-300">
@@ -235,12 +155,7 @@ export function TemplateImporter({ onSaved }: TemplateImporterProps) {
 
       {extracting && (
         <div className="rounded-2xl border border-indigo-100 bg-white p-4 dark:border-indigo-500/20 dark:bg-slate-900">
-          <ProgressBar
-            value={parseProgress}
-            label={parseStep}
-            showPercentage
-            color="from-indigo-500 to-violet-500"
-          />
+          <p role="status">正在提取模板结构与字段规则…</p>
           <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">
             正在解析旧文件结构，这可能需要一些时间...
           </p>

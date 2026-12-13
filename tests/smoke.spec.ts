@@ -12,22 +12,30 @@ test.describe("ProdDoc AI smoke test", () => {
 
     await expectPageNotBlank(page);
     await expect(page.getByText("ProdDoc AI").first()).toBeVisible();
-    await expect(page.getByRole("link", { name: /开始生成文档/ }).first()).toBeVisible();
+    await expect(page.getByRole("link", { name: /新建说明书/ }).first()).toBeVisible();
   });
 
-  test("Workspace is accessible and shows the demo module tree", async ({ page }) => {
-    await page.goto("/workspace");
-
-    await expectPageNotBlank(page);
-    await expect(page.getByText(/工作台|快速开始/).first()).toBeVisible();
-    await expect(page.getByText("项目与模块")).toBeVisible();
-    await expect(page.getByText(/SaaS 客户管理系统 Demo|客户列表/).first()).toBeVisible();
+  test("Example can produce a local draft and open it in the editor", async ({page}) => {
+    await page.goto("/workspace?demo=1");
+    await page.getByRole("button", {name:"跳过引导"}).click();
+    await page.getByRole("button", {name:"生成 Mock 文档"}).click();
+    const text=page.getByRole("textbox", {name:"文档正文"});
+    await expect(text).toHaveValue(/任务协作/);
+    const initial=await text.inputValue();
+    await page.getByRole("button",{name:"打开全文编辑"}).click();
+    await expect(page).toHaveURL(/\/editor$/);
+    await expect(text).toHaveValue(initial);
+    await text.fill("工单流转");
+    await page.getByRole("button",{name:/← 工作台/}).click();
+    await expect(page).toHaveURL(/\/workspace$/);
+    await expect(text).toHaveValue("工单流转");
   });
 
-  test("Workspace folds long generated documents into a compact result card", async ({ page }) => {
+  test("Workspace restores a full legacy document inside the scrollable preview", async ({ page }) => {
     const longContent = `# 客户列表产品说明书\n\n${"客户列表用于集中查看和维护客户资料。".repeat(220)}TAIL_SHOULD_NOT_RENDER`;
 
     await page.addInitScript((content) => {
+      localStorage.setItem("proddoc-ai-tour-completed","true");
       localStorage.setItem(
         "proddoc-ai-workspace-draft",
         JSON.stringify({
@@ -54,9 +62,9 @@ test.describe("ProdDoc AI smoke test", () => {
 
     await page.goto("/workspace");
 
-    await expect(page.getByText("正文较长，已折叠预览。")).toBeVisible();
+    await expect(page.getByRole("textbox",{name:"文档正文"})).toHaveValue(longContent);
     await expect(page.getByRole("button", { name: /打开全文编辑/ })).toBeVisible();
-    await expect(page.getByText("TAIL_SHOULD_NOT_RENDER")).toHaveCount(0);
+    await expect(page.locator("#preview")).toHaveCount(1);
   });
 
   test("Templates is accessible and shows template cards", async ({ page }) => {
@@ -71,8 +79,8 @@ test.describe("ProdDoc AI smoke test", () => {
     await page.goto("/history");
 
     await expectPageNotBlank(page);
-    await expect(page.getByRole("heading", { name: "文档历史" })).toBeVisible();
-    await expect(page.getByText(/暂无文档记录|文档标题|搜索文档标题/).first()).toBeVisible();
+    await expect(page.getByRole("heading", { name: "文档与历史" })).toBeVisible();
+    await expect(page.getByText(/已保存文档|暂无匹配的历史版本/).first()).toBeVisible();
   });
 
   test("Settings is accessible and shows API configuration actions", async ({ page }) => {

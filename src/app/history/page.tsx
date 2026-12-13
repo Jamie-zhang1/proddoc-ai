@@ -4,27 +4,24 @@ import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import {
   BookOpenText,
-  ClipboardList,
   Cpu,
   FileText,
   History,
   Search,
-  Sparkles,
-  TimerReset,
   WandSparkles,
   X,
 } from "lucide-react";
 import { toast } from "sonner";
 import { EmptyState } from "@/components/empty-state";
+import {batchExportDocx} from "@/lib/export-docx";
 import { HistoryTable } from "@/components/history-table";
 import { IllustrationImage } from "@/components/illustration-image";
 import { MotionSection } from "@/components/motion-section";
 import { StatCard } from "@/components/stat-card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { deleteActivity, deleteHistoryRecord, getActivityLog, getHistoryRecords } from "@/lib/storage";
+import { deleteActivity, deleteHistoryRecord, getActivityLog, getHistoryRecordsAsync } from "@/lib/storage";
 import type {
-  DocumentType,
   HistoryActivity,
   HistoryActivityType,
   HistoryRecord,
@@ -69,7 +66,7 @@ export default function HistoryPage() {
 
   useEffect(() => {
     const timer = window.setTimeout(() => {
-      setRecords(getHistoryRecords());
+      void getHistoryRecordsAsync().then(setRecords);
       setActivities(getActivityLog());
     }, 0);
 
@@ -77,15 +74,19 @@ export default function HistoryPage() {
   }, []);
 
   function handleDeleteHistory(id: string) {
-    setRecords(deleteHistoryRecord(id));
+    const remaining=deleteHistoryRecord(id);
+    if(remaining.some(r=>r.id===id)){toast.error("删除失败");return}
+    setRecords(old=>old.filter(r=>r.id!==id));
     toast.success("历史记录已删除");
   }
 
   function handleDeleteActivity(id: string) {
+    if(!window.confirm("删除这条操作日志？已保存文档不受影响。"))return;
     setActivities(deleteActivity(id));
     toast.success("活动记录已删除");
   }
 
+  const docs=records.filter(r=>[r.title,r.productName,r.moduleName,r.parentModule].join(" ").toLowerCase().includes(query.trim().toLowerCase()));
   const filteredActivities = useMemo(() => {
     const normalizedQuery = query.trim().toLowerCase();
 
@@ -117,10 +118,10 @@ export default function HistoryPage() {
     <main className="page-shell space-y-8">
       <MotionSection className="flex flex-col gap-4 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm dark:border-slate-800 dark:bg-slate-900 lg:flex-row lg:items-end lg:justify-between">
         <div className="max-w-3xl">
-          <h1 className="text-3xl font-bold tracking-tight text-slate-900 dark:text-slate-100">活动历史</h1>
+          <h1 className="text-3xl font-bold tracking-tight text-slate-900 dark:text-slate-100">文档与历史</h1>
           <h2 className="mt-1 text-sm font-medium text-indigo-700 dark:text-indigo-300">历史记录</h2>
           <p className="mt-3 text-sm leading-7 text-slate-600 dark:text-slate-400">
-            查看所有活动记录，包括生成的文档、提示词、模板导出和 API 调用。支持搜索筛选、查看详情和删除。
+            保存历史会留下一份可阅读的文档。生成与调用记录在操作日志中。
           </p>
         </div>
         <Button asChild className="min-h-10 w-fit rounded-xl bg-indigo-600 hover:bg-indigo-500">
@@ -184,7 +185,12 @@ export default function HistoryPage() {
         </div>
       </MotionSection>
 
-      {/* Activity list */}
+      {["全部","document"].includes(activityFilter)&&<section className="pd-history">
+        <h2>已保存文档 · {docs.length}</h2>
+        {docs.length>0?<><button className="pd-link" onClick={()=>batchExportDocx(docs).catch(()=>toast.error("批量导出失败"))}>批量导出当前结果（ZIP）</button>
+          <HistoryTable records={docs} onDelete={handleDeleteHistory}/></>:<p>暂无匹配的历史版本。</p>}
+      </section>}
+      <h2 className="text-lg font-semibold">操作日志</h2>
       {filteredActivities.length > 0 ? (
         <MotionSection className="space-y-3">
           {filteredActivities.map((activity) => {

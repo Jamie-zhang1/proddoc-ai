@@ -19,7 +19,8 @@ function applyTheme(theme: ThemeMode) {
 
 export function ThemeProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
-    const stored = localStorage.getItem("theme");
+    let stored:string|null=null;
+    try{stored=localStorage.getItem("theme")}catch{}
     const initialTheme: ThemeMode =
       stored === "dark" || stored === "light"
         ? stored
@@ -28,12 +29,13 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
           : "light";
 
     applyTheme(initialTheme);
+    if("serviceWorker" in navigator)void navigator.serviceWorker.register("/sw.js").catch(()=>undefined);
   }, []);
 
   const value = useMemo<ThemeContextValue>(
     () => ({
       setTheme(nextTheme) {
-        localStorage.setItem("theme", nextTheme);
+        try{localStorage.setItem("theme",nextTheme)}catch{}
         applyTheme(nextTheme);
       },
     }),

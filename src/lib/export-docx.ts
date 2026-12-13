@@ -1,5 +1,6 @@
 "use client";
 
+import { getExportSettings } from "./storage";
 import { saveAs } from "file-saver";
 import type { HistoryRecord } from "@/lib/types";
 
@@ -51,6 +52,12 @@ function lineToParagraph(docx: DocxModule, line: string) {
   });
 }
 
+export function wordName(input: ExportDocxInput) {
+  const pattern=getExportSettings().filenamePattern||"{productName}_{moduleName}_{date}";
+  const name=pattern.replaceAll("{productName}",()=>input.productName).replaceAll("{moduleName}",()=>input.moduleName)
+    .replaceAll("{documentType}",()=>input.documentType).replaceAll("{date}",new Date().toISOString().slice(0,10));
+  return (name.replace(/[\\/:*?"<>|]/g,"_").trim().slice(0,145)||"说明书")+".docx";
+}
 export async function exportDocx(input: ExportDocxInput, options?: { format?: ExportFormat }) {
   if (!input.content.trim()) {
     throw new Error("不能导出空文档");
@@ -59,15 +66,15 @@ export async function exportDocx(input: ExportDocxInput, options?: { format?: Ex
   const docx = await import("docx");
   const { AlignmentType, Document, HeadingLevel, PageNumber, Packer, Paragraph, TextRun, Header, Footer } = docx;
 
-  const format = options?.format ?? "formal";
+  const pref=getExportSettings();
+  const format=options?.format??(pref.defaultFormat==="简洁报告"?"minimal":pref.defaultFormat==="带页眉页脚"?"with-header-footer":"formal");
 
   const contentParagraphs = input.content
     .split("\n")
-    .filter((line) => line.trim().length > 0)
     .map((line) => lineToParagraph(docx, line));
 
   const metaRows =
-    format === "minimal"
+    format === "minimal"||!pref.includeMetadata
       ? []
       : [
           `产品名称：${input.productName}`,
@@ -141,9 +148,7 @@ export async function exportDocx(input: ExportDocxInput, options?: { format?: Ex
   });
 
   const blob = await Packer.toBlob(doc);
-  const safeModule = input.moduleName || "功能模块";
-  const safeType = input.documentType || "产品文档";
-  saveAs(blob, `${safeModule}-${safeType}.docx`);
+  saveAs(blob,wordName(input));
 }
 
 /* ------------------------------------------------------------------ */
@@ -256,7 +261,7 @@ export async function batchExportDocx(records: ExportDocxInput[]) {
     import("docx"),
   ]);
 
-  for (const record of records) {
+  for (const [index,record] of records.entries()) {
     if (!record.content.trim()) continue;
 
     const contentParagraphs = record.content
@@ -308,9 +313,7 @@ export async function batchExportDocx(records: ExportDocxInput[]) {
     });
 
     const blob = await Packer.toBlob(doc);
-    const safeModule = record.moduleName || "功能模块";
-    const safeType = record.documentType || "产品文档";
-    zip.file(`${safeModule}-${safeType}.docx`, blob);
+    zip.file((index+1)+"-"+wordName(record),await blob.arrayBuffer());
   }
 
   const zipBlob = await zip.generateAsync({ type: "blob" });

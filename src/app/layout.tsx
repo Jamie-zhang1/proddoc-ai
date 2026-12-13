@@ -25,15 +25,6 @@ export const viewport: Viewport = {
   ],
 };
 
-function ServiceWorkerRegistration() {
-  if (typeof window !== "undefined" && "serviceWorker" in navigator) {
-    navigator.serviceWorker.register("/sw.js").catch(() => {
-      // Service worker registration failed silently
-    });
-  }
-  return null;
-}
-
 export default function RootLayout({
   children,
 }: Readonly<{
@@ -46,7 +37,6 @@ export default function RootLayout({
       suppressHydrationWarning
     >
       <body className="min-h-full bg-slate-50 text-slate-950 dark:bg-slate-950 dark:text-slate-100">
-        <ServiceWorkerRegistration />
         <ThemeProvider>
           <TooltipProvider>
             <ErrorBoundary>

@@ -7,7 +7,6 @@ import {
   Clipboard,
   Download,
   FileDown,
-  FileUp,
   Info,
   Keyboard,
   Loader2,
@@ -40,7 +39,7 @@ import { copyText } from "@/lib/clipboard";
 import { defaultDraft, detailLevels, documentTypes, outputStyles } from "@/lib/mock-data";
 import {
   clearAllData,
-  exportAllData,
+  portableBackup,
   getExportSettings,
   getGenerationPreferences,
   getModelParams,
@@ -218,12 +217,12 @@ export default function SettingsPage() {
     else toast.error("导出设置保存失败");
   }
 
-  function handleClearAllData() {
+  async function handleClearAllData() {
     if (!confirmClear) {
       setConfirmClear(true);
       return;
     }
-    const ok = clearAllData();
+    const ok = await clearAllData();
     if (ok) {
       toast.success("所有数据已清除");
       setConfirmClear(false);
@@ -233,10 +232,10 @@ export default function SettingsPage() {
     }
   }
 
-  function handleExportData() {
-    const data = exportAllData();
+  async function handleExportData() {
+    const data = await portableBackup();
     if (!data) {
-      toast.error("导出失败");
+      toast.error("备份未完成，请检查截图或大文档是否缺失，保留原始数据。");
       return;
     }
     const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
@@ -254,15 +253,17 @@ export default function SettingsPage() {
     if (!file) return;
 
     const reader = new FileReader();
-    reader.onload = (e) => {
+    reader.onload = async (e) => {
       try {
         const data = JSON.parse(e.target?.result as string) as Record<string, unknown>;
-        const ok = importAllData(data);
+        if(!data || typeof data!=="object"||Array.isArray(data))throw Error();
+        if(!window.confirm("导入会覆盖备份中对应的数据。请先备份当前内容。继续导入？"))return;
+        const ok = await importAllData(data);
         if (ok) {
           toast.success("数据已导入");
           refreshStorage();
         } else {
-          toast.error("导入失败");
+          toast.error("无法恢复该备份。请检查存储空间、截图和历史正文是否完整。");
         }
       } catch {
         toast.error("文件格式无效");
@@ -516,7 +517,7 @@ export default function SettingsPage() {
 
             <div className="space-y-3">
               <div className="flex items-center justify-between">
-                <Label>Max Output Tokens</Label>
+                <Label>Max Output Tokens（仅保存偏好）</Label>
                 <span className="rounded-lg bg-indigo-50 px-2 py-0.5 text-sm font-mono text-indigo-700 dark:bg-indigo-500/10 dark:text-indigo-300">
                   {modelParams.maxTokens}
                 </span>
@@ -535,7 +536,7 @@ export default function SettingsPage() {
 
             <div className="space-y-3">
               <div className="flex items-center justify-between">
-                <Label>Top P</Label>
+                <Label>Top P（仅保存偏好）</Label>
                 <span className="rounded-lg bg-indigo-50 px-2 py-0.5 text-sm font-mono text-indigo-700 dark:bg-indigo-500/10 dark:text-indigo-300">
                   {modelParams.topP}
                 </span>

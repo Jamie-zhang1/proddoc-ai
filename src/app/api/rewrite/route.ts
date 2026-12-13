@@ -81,6 +81,9 @@ export async function POST(request: Request) {
     return jsonError("当前预览文本为空，无法进行 AI 修改。");
   }
 
+  if ((body.mode==="selection"||body.mode==="polish")&&!body.selectedText?.trim()) {
+    return jsonError("请先选择需要修改的文字。");
+  }
   if (!body.instruction?.trim()) {
     return jsonError("请先填写修改要求。");
   }

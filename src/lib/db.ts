@@ -54,9 +54,9 @@ export async function idbSet<T>(storeName: string, key: string, value: T): Promi
     const store = tx.objectStore(storeName);
     const request = store.put({ id: key, ...value });
 
-    request.onsuccess = () => resolve();
     request.onerror = () => reject(request.error);
-    tx.oncomplete = () => db.close();
+    tx.onabort = () => { db.close(); reject(tx.error); };
+    tx.oncomplete = () => { db.close(); resolve(); };
   });
 }
 
@@ -67,9 +67,9 @@ export async function idbDelete(storeName: string, key: string): Promise<void> {
     const store = tx.objectStore(storeName);
     const request = store.delete(key);
 
-    request.onsuccess = () => resolve();
     request.onerror = () => reject(request.error);
-    tx.oncomplete = () => db.close();
+    tx.onabort = () => { db.close(); reject(tx.error); };
+    tx.oncomplete = () => { db.close(); resolve(); };
   });
 }
 
@@ -80,9 +80,9 @@ export async function idbClear(storeName: string): Promise<void> {
     const store = tx.objectStore(storeName);
     const request = store.clear();
 
-    request.onsuccess = () => resolve();
     request.onerror = () => reject(request.error);
-    tx.oncomplete = () => db.close();
+    tx.onabort = () => { db.close(); reject(tx.error); };
+    tx.oncomplete = () => { db.close(); resolve(); };
   });
 }
 

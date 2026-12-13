@@ -2,8 +2,7 @@
 
 export async function copyText(text: string) {
   if (typeof navigator !== "undefined" && navigator.clipboard?.writeText) {
-    await navigator.clipboard.writeText(text);
-    return true;
+    try {await navigator.clipboard.writeText(text);return true} catch {return false}
   }
 
   if (typeof document === "undefined") return false;
@@ -18,6 +17,7 @@ export async function copyText(text: string) {
 
   try {
     return document.execCommand("copy");
+  } catch {return false;
   } finally {
     document.body.removeChild(textarea);
   }

@@ -15,7 +15,7 @@ import type {
   ScreenshotItem,
   WorkspaceDraft,
 } from "@/lib/types";
-import { compressImage, estimateLocalStorageUsage, hasStorageCapacity } from "@/lib/image-compress";
+
 import { idbGet, idbSet, idbDelete, idbClear, estimateIDBUsage } from "@/lib/db";
 
 const historyKey = "proddoc-ai-history";
@@ -28,32 +28,10 @@ const activityKey = "proddoc-ai-activity-log";
 const templateParseKey = "proddoc-ai-template-parse-state";
 const modelParamsKey = "proddoc-ai-model-params";
 const exportSettingsKey = "proddoc-ai-export-settings";
-const STORAGE_LIMIT = 5 * 1024 * 1024; // 5MB typical limit
-
 function canUseStorage() {
-  return typeof window !== "undefined" && Boolean(window.localStorage);
+  try {return typeof window!=="undefined" && Boolean(window.localStorage)}catch{return false}
 }
-
-/**
- * Try to free up storage by removing oldest history records.
- */
-function tryFreeStorage(bytesNeeded: number): boolean {
-  const used = estimateLocalStorageUsage();
-  if (used + bytesNeeded < STORAGE_LIMIT) return true;
-
-  const records = getHistoryRecords();
-  // Remove oldest records one at a time until we have room
-  for (let i = records.length - 1; i >= 0; i--) {
-    records.pop();
-    try {
-      localStorage.setItem(historyKey, JSON.stringify(records));
-      if (hasStorageCapacity(bytesNeeded)) return true;
-    } catch {
-      continue;
-    }
-  }
-  return hasStorageCapacity(bytesNeeded);
-}
+export function detachTemplate(){localStorage.removeItem(activeTemplateKey)}
 
 export function getHistoryRecords(): HistoryRecord[] {
   if (!canUseStorage()) return [];
@@ -93,14 +71,8 @@ export function saveHistoryRecord(record: HistoryRecord) {
   try {
     const records = getHistoryRecords();
 
-    // Offload large content to IndexedDB to avoid localStorage quota
-    const CONTENT_THRESHOLD = 50 * 1024; // 50KB
-    let recordToSave = record;
-    if (record.content && record.content.length > CONTENT_THRESHOLD) {
-      // Store content in IndexedDB (fire-and-forget for sync function)
-      void idbSet("documents", `history-${record.id}`, { content: record.content });
-      recordToSave = { ...record, content: "" };
-    }
+    // Synchronous callers must never publish a dangling IndexedDB reference.
+    const recordToSave=record;
 
     localStorage.setItem(historyKey, JSON.stringify([recordToSave, ...records]));
 
@@ -111,7 +83,7 @@ export function saveHistoryRecord(record: HistoryRecord) {
       description: `${record.documentType} · ${record.parentModule}/${record.moduleName}`,
       productName: record.productName,
       moduleName: record.moduleName,
-      content: record.content,
+      content:record.content.length<50000?record.content:undefined,
     });
 
     return true;
@@ -135,53 +107,41 @@ export function deleteHistoryRecord(id: string) {
   }
 }
 
-export async function saveWorkspaceDraft(draft: WorkspaceDraft): Promise<boolean> {
-  if (!canUseStorage()) return false;
-
-  // Compress screenshot data URLs before storing
-  let optimizedDraft = draft;
-  if (draft.screenshots && draft.screenshots.length > 0) {
-    const compressed = await Promise.all(
-      draft.screenshots.map(async (s) => ({
-        ...s,
-        dataUrl: await compressImage(s.dataUrl, 600, 0.7),
-      }))
-    );
-    optimizedDraft = { ...draft, screenshots: compressed };
-  }
-
-  // Offload screenshots to IndexedDB to avoid localStorage quota
-  let draftToSave = optimizedDraft;
-  if (optimizedDraft.screenshots && optimizedDraft.screenshots.length > 0) {
-    // Store each screenshot in IndexedDB
-    await Promise.all(
-      optimizedDraft.screenshots.map(async (s) => {
-        await idbSet("screenshots", s.id, { id: s.id, name: s.name, dataUrl: s.dataUrl });
-      })
-    );
-    // Replace screenshots with lightweight references in localStorage
-    const refs: ScreenshotItem[] = optimizedDraft.screenshots.map((s) => ({
-      id: s.id,
-      name: s.name,
-      dataUrl: "", // placeholder — real data lives in IndexedDB
-    }));
-    draftToSave = { ...optimizedDraft, screenshots: refs };
-  }
-
-  const serialized = JSON.stringify(draftToSave);
-  const needed = serialized.length * 2; // UTF-16
-
+export async function saveSnapshot(record: HistoryRecord) {
+  if(!record.content.trim())return false;
+  if(record.content.length<=50*1024)return saveHistoryRecord(record);
+  const key="history-"+record.id;
   try {
-    if (!hasStorageCapacity(needed)) {
-      tryFreeStorage(needed);
-    }
-    localStorage.setItem(draftKey, serialized);
-    return true;
-  } catch {
-    // Draft persistence is best-effort because screenshots can be large.
-    return false;
-  }
+    await idbSet("documents",key,{content:record.content});
+    const saved=await idbGet<{content:string}>("documents",key);
+    if(saved?.content!==record.content)return false;
+    const ok=saveHistoryRecord({...record,content:""});
+    if(!ok)await idbDelete("documents",key);
+    return ok;
+  }catch{return false}
 }
+
+let pending=Promise.resolve(true);
+export function saveWorkspaceDraft(draft:WorkspaceDraft):Promise<boolean>{
+  const write=async()=>{
+    if(!canUseStorage())return false;
+    try{
+      const screenshots=await Promise.all((draft.screenshots||[]).map(async s=>{
+        if(s.dataUrl){
+          const stored=await idbGet<ScreenshotItem>("screenshots",s.id);
+          if(stored?.dataUrl!==s.dataUrl)await idbSet("screenshots",s.id,s);
+        }else if(!(await idbGet<ScreenshotItem>("screenshots",s.id))?.dataUrl)return Promise.reject(Error("Screenshot missing"));
+        return {...s,dataUrl:""};
+      }));
+      const next={...draft,screenshots,savedAt:new Date().toISOString()};
+      localStorage.setItem(draftKey,JSON.stringify(next));
+      return true;
+    }catch{return false}
+  };
+  pending=pending.then(write,write);
+  return pending;
+}
+
 
 export function getWorkspaceDraft(): WorkspaceDraft | null {
   if (!canUseStorage()) return null;
@@ -206,18 +166,21 @@ export function getWorkspaceDraft(): WorkspaceDraft | null {
  * Screenshots with empty dataUrl are references — the real data lives in IndexedDB.
  */
 export async function getWorkspaceDraftAsync(): Promise<WorkspaceDraft | null> {
-  const draft = getWorkspaceDraft();
-  if (!draft || !draft.screenshots.length) return draft;
+
+  await pending;
+  const current=getWorkspaceDraft();
+  if(!current||!current.screenshots.length)return current;
 
   const hydrated = await Promise.all(
-    draft.screenshots.map(async (s) => {
+    current.screenshots.map(async (s) => {
       if (s.dataUrl) return s; // already has data
       const idbItem = await idbGet<ScreenshotItem>("screenshots", s.id);
-      return idbItem ?? s;
+      if(!idbItem?.dataUrl)throw Error("未找到截图 "+s.name+"，已停止自动覆盖。");
+      return idbItem;
     })
   );
 
-  return { ...draft, screenshots: hydrated };
+  return {...current,screenshots:hydrated};
 }
 
 export function clearWorkspaceDraft() {
@@ -329,19 +292,21 @@ export function deleteCustomTemplate(id: string) {
 }
 
 export function saveActiveDocument(document: ActiveDocument) {
-  if (!canUseStorage()) return false;
-
-  try {
-    localStorage.setItem(activeDocumentKey, JSON.stringify(document));
-    saveWorkspaceDraft({
-      ...document.draft,
-      documentContent: document.content,
-      initialDocumentContent: document.initialContent ?? document.draft.initialDocumentContent,
-    });
+  if(!canUseStorage())return false;
+  try{
+    const draft={...document.draft,documentContent:document.content,
+      screenshots:document.draft.screenshots.map(s=>({...s,dataUrl:""})),
+      savedAt:new Date().toISOString()};
+    const previous=localStorage.getItem(activeDocumentKey);
+    localStorage.setItem(activeDocumentKey,JSON.stringify({...document,draft}));
+    try{localStorage.setItem(draftKey,JSON.stringify(draft))}
+    catch{
+      if(previous===null)localStorage.removeItem(activeDocumentKey);
+      else localStorage.setItem(activeDocumentKey,previous);
+      return false;
+    }
     return true;
-  } catch {
-    return false;
-  }
+  }catch{return false}
 }
 
 export function getActiveDocument(): ActiveDocument | null {
@@ -428,6 +393,8 @@ export type TemplateParseState = {
   sourceText: string;
   fileName: string;
   result?: ExtractedDocumentStructure;
+  requirement?: string;
+  template?: CustomTemplate;
 };
 
 export function getTemplateParseState(): TemplateParseState | null {
@@ -572,16 +539,13 @@ export async function getIndexedDBQuotaMB(): Promise<number | null> {
   return Math.round(estimate.quota / (1024 * 1024));
 }
 
-export function clearAllData(): boolean {
+export async function clearAllData():Promise<boolean> {
   if (!canUseStorage()) return false;
 
   try {
-    for (const key of allStorageKeys) {
-      localStorage.removeItem(key);
-    }
-    // Also clear IndexedDB stores
-    void idbClear("documents");
-    void idbClear("screenshots");
+    await pending;
+    await Promise.all([idbClear("documents"),idbClear("screenshots")]);
+    for(const key of allStorageKeys)localStorage.removeItem(key);
     return true;
   } catch {
     return false;
@@ -609,17 +573,79 @@ export function exportAllData(): Record<string, unknown> | null {
   }
 }
 
-export function importAllData(data: Record<string, unknown>): boolean {
-  if (!canUseStorage()) return false;
+type Backup=Record<string,unknown>;
+export async function portableBackup():Promise<Backup|null>{
+  try{
+    await pending;
+    const backup=exportAllData();
+    if(!backup)return null;
+    const draft=await getWorkspaceDraftAsync();
+    if(draft)backup[draftKey]=draft;
+    const active=getActiveDocument();
+    if(active){
+      const screenshots=await Promise.all(active.draft.screenshots.map(async s=>{
+        const shot=s.dataUrl?s:await idbGet<ScreenshotItem>("screenshots",s.id);
+        if(!shot?.dataUrl)throw Error("Missing screenshot");
+        return shot;
+      }));
+      backup[activeDocumentKey]={...active,draft:{...active.draft,screenshots}};
+    }
+    if(backup[historyKey]){
+      const history=await getHistoryRecordsAsync();
+      if(history.some(h=>!h.content))return null;
+      backup[historyKey]=history;
+    }
+    return backup;
+  }catch{return null}
+}
 
-  try {
-    for (const [key, value] of Object.entries(data)) {
-      if (allStorageKeys.includes(key)) {
-        localStorage.setItem(key, typeof value === "string" ? value : JSON.stringify(value));
+export async function importAllData(data:Backup):Promise<boolean>{
+  if(!canUseStorage()||!data||typeof data!=="object"||Array.isArray(data))return false;
+  const keys=Object.keys(data).filter(k=>allStorageKeys.includes(k));
+  if(!keys.length)return false;
+  await pending;
+  const previous=new Map(keys.map(k=>[k,localStorage.getItem(k)]));
+  const copies:string[]=[];
+  try{
+    const batch=structuredClone(data);
+    const arrayKeys=[activityKey,historyKey,customTemplatesKey];
+    for(const key of keys){
+      const value=batch[key];
+      if(!value||typeof value!=="object"||arrayKeys.includes(key)!==Array.isArray(value))throw Error();
+      if(Array.isArray(value)&&value.some(v=>typeof v?.id!=="string"))throw Error();
+    }
+    async function pack(d:WorkspaceDraft){
+      if(typeof d?.documentContent!=="string"||typeof d.productName!=="string"||typeof d.moduleName!=="string"||
+          !Array.isArray(d.screenshots??[])||!Array.isArray(d.referenceFiles??[])||!Array.isArray(d.modules??[]))throw Error();
+      for(const s of d.screenshots||[]){
+        if(!s.dataUrl?.startsWith("data:image/"))throw Error();
+        const key="import-"+crypto.randomUUID();
+        await idbSet("screenshots",key,{...s,id:key});copies.push(key);
+        if((await idbGet<ScreenshotItem>("screenshots",key))?.dataUrl!==s.dataUrl)throw Error();
+        s.id=key;s.dataUrl="";
       }
     }
+    if(batch[draftKey])await pack(batch[draftKey] as WorkspaceDraft);
+    if(batch[activeDocumentKey])await pack((batch[activeDocumentKey] as ActiveDocument).draft);
+    for(const record of (batch[historyKey]||[]) as HistoryRecord[]){
+      if(typeof record.content!=="string"||!record.content.trim())throw Error();
+      if(record.content.length>50*1024){
+        const existing=await idbGet<{content:string}>("documents","history-"+record.id);
+        if(existing&&existing.content!==record.content)throw Error("History ID conflict");
+        if(!existing){
+          const key="history-"+record.id;
+          await idbSet("documents",key,{content:record.content});copies.push(key);
+          if((await idbGet<{content:string}>("documents",key))?.content!==record.content)throw Error();
+        }
+        record.content="";
+      }
+    }
+    for(const key of keys)localStorage.setItem(key,JSON.stringify(batch[key]));
     return true;
-  } catch {
+  }catch{
+    for(const key of keys)localStorage.removeItem(key);
+    for(const [key,raw] of previous)if(raw!==null)localStorage.setItem(key,raw);
+    await Promise.allSettled(copies.map(k=>idbDelete(k.startsWith("history-")?"documents":"screenshots",k)));
     return false;
   }
 }
