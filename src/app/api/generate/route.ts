@@ -31,7 +31,7 @@ const CACHE_TTL_MS = 5 * 60 * 1_000; // 5 minutes
 const REQUEST_TIMEOUT_MS = 120_000;
 
 const missingConfigMessage =
-  "尚未配置 AI_API_KEY / AI_BASE_URL / AI_MODEL，请先在 .env.local 中配置模型服务。";
+  "尚未配置模型服务，请联系管理员。";
 
 const SYSTEM_PROMPT =
   "你是一名资深产品文档专家，请输出结构清晰、专业克制、可直接用于通用软件产品说明书或操作文档的正文。";
@@ -63,6 +63,7 @@ function cacheKey(prompt: string, model: string, temperature: number) {
 }
 
 function getCached(key: string): string | null {
+  if (process.env.NEXT_PUBLIC_PRODDOC_PATH) return null;
   const entry = cache.get(key);
   if (!entry) return null;
   if (Date.now() - entry.ts > CACHE_TTL_MS) {
@@ -73,6 +74,7 @@ function getCached(key: string): string | null {
 }
 
 function setCache(key: string, content: string) {
+  if (process.env.NEXT_PUBLIC_PRODDOC_PATH) return;
   if (cache.size >= MAX_CACHE_ENTRIES) {
     // Evict oldest
     let oldestKey: string | null = null;
@@ -98,9 +100,10 @@ export async function POST(request: Request) {
     return NextResponse.json<ApiGenerateResponse>({ error: "请求过于频繁，请稍后再试" }, { status: 429 });
   }
 
-  const apiKey = process.env.AI_API_KEY;
-  const baseUrl = process.env.AI_BASE_URL;
-  const model = process.env.AI_MODEL;
+  const deepSeekKey = process.env.DEEPSEEK_API_KEY;
+  const apiKey = deepSeekKey || process.env.AI_API_KEY;
+  const baseUrl = deepSeekKey ? "https://api.deepseek.com" : process.env.AI_BASE_URL;
+  const model = deepSeekKey ? "deepseek-v4-pro" : process.env.AI_MODEL;
 
   if (!apiKey || !baseUrl || !model) {
     return jsonError(missingConfigMessage, 500);
@@ -148,6 +151,7 @@ export async function POST(request: Request) {
 
     try {
       const response = await fetch(resolveChatCompletionUrl(baseUrl), {
+        redirect: "error",
         method: "POST",
         headers: {
           Authorization: `Bearer ${apiKey}`,
@@ -155,6 +159,7 @@ export async function POST(request: Request) {
         },
         body: JSON.stringify({
           model,
+          ...(model === "deepseek-v4-pro" ? {thinking: {type:"disabled"}} : {}),
           temperature,
           messages: [
             { role: "system", content: SYSTEM_PROMPT },
@@ -167,7 +172,7 @@ export async function POST(request: Request) {
       const data = (await response.json().catch(() => null)) as ChatCompletionResponse | null;
 
       if (!response.ok) {
-        const msg = data?.error?.message || `模型服务调用失败，状态码：${response.status}`;
+        const msg = `模型服务调用失败，状态码：${response.status}`;
         // Don't cache errors
         return jsonError(msg, response.status);
       }
@@ -184,7 +189,7 @@ export async function POST(request: Request) {
         return jsonError("模型服务响应超时，请稍后重试或降低输入长度。", 504);
       }
       return jsonError(
-        error instanceof Error ? `模型服务网络错误：${error.message}` : "模型服务网络错误。",
+        "模型服务网络错误。",
         502,
       );
     } finally {
@@ -238,6 +243,7 @@ export async function POST(request: Request) {
 
       try {
         const response = await fetch(resolveChatCompletionUrl(baseUrl), {
+          redirect: "error",
           method: "POST",
           headers: {
             Authorization: `Bearer ${apiKey}`,
@@ -245,6 +251,7 @@ export async function POST(request: Request) {
           },
           body: JSON.stringify({
             model,
+            ...(model === "deepseek-v4-pro" ? {thinking: {type:"disabled"}} : {}),
             temperature,
             stream: true,
             messages: [
@@ -256,8 +263,7 @@ export async function POST(request: Request) {
         });
 
         if (!response.ok) {
-          const data = (await response.json().catch(() => null)) as ChatCompletionResponse | null;
-          sendError(data?.error?.message || `模型服务调用失败，状态码：${response.status}`);
+          sendError(`模型服务调用失败，状态码：${response.status}`);
           clearInterval(keepalive);
           clearTimeout(timeout);
           controller.close();
@@ -324,9 +330,7 @@ export async function POST(request: Request) {
           const msg =
             error instanceof Error && error.name === "AbortError"
               ? "模型服务响应超时，请稍后重试或降低输入长度。"
-              : error instanceof Error
-                ? `模型服务网络错误：${error.message}`
-                : "模型服务网络错误。";
+              : "模型服务网络错误。";
           sendError(msg);
         }
       } finally {

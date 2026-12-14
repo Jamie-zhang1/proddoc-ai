@@ -44,7 +44,7 @@ export default function Workspace(){
       const params=new URLSearchParams(window.location.search);
       if(params.has("demo")&&!existing?.documentContent)next=sample();
       if(params.has("new"))setIntent("reset");
-      if(params.has("new")||params.has("demo"))history.replaceState(history.state,"","/workspace");
+      if(params.has("new")||params.has("demo"))history.replaceState(history.state,"",(process.env.NEXT_PUBLIC_PRODDOC_PATH || "") + "/workspace");
       if(active&&active.id!==next.activeTemplateId){
         next={...next,documentType:active.documentType,outputStyle:active.outputStyle,
           activeTemplateId:active.id,activeTemplateName:active.name,activeTemplateStructure:active.structure,customTemplate:active.customTemplate};
@@ -120,7 +120,7 @@ export default function Workspace(){
           const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),120000);
           try{
             setStage(retry?"正在重试连接…":"等待模型返回…");
-            const res=await fetch("/api/generate",{method:"POST",headers:{"Content-Type":"application/json"},
+            const res=await fetch((process.env.NEXT_PUBLIC_PRODDOC_PATH || "") + "/api/generate",{method:"POST",headers:{"Content-Type":"application/json"},
               body:JSON.stringify({prompt,mode:"document",documentType:d.documentType,temperature:getModelParams().temperature}),signal:controller.signal});
             setStage("正在读取正文…");
             const data=await res.json().catch(()=>({error:"返回格式无法解析。"}));

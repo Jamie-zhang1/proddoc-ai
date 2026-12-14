@@ -53,7 +53,7 @@ export function TemplateImporter({ onSaved }: TemplateImporterProps) {
     if(!saveTemplateParseState(pending))toast.warning("未能保存解析进度，请保持此页面打开");
     setExtracting(true);
     try{
-      const response=await fetch("/api/templates/extract",{
+      const response=await fetch((process.env.NEXT_PUBLIC_PRODDOC_PATH || "") + "/api/templates/extract",{
         method:"POST",headers:{"Content-Type":"application/json"},
         body:JSON.stringify({sourceText:text,fileName,userRequirement:requirement}),
         signal:AbortSignal.timeout(120000),

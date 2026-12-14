@@ -12,9 +12,9 @@ export const metadata: Metadata = {
   title: "ProdDoc AI",
   description: "通用软件产品说明书与操作文档生成工作台",
   icons: {
-    icon: "/favicon.ico",
-    apple: "/apple-touch-icon.png",
-    shortcut: "/icons/logo.svg",
+    icon: (process.env.NEXT_PUBLIC_PRODDOC_PATH || "") + "/favicon.ico",
+    apple: (process.env.NEXT_PUBLIC_PRODDOC_PATH || "") + "/apple-touch-icon.png",
+    shortcut: (process.env.NEXT_PUBLIC_PRODDOC_PATH || "") + "/icons/logo.svg",
   },
 };
 

@@ -13,9 +13,10 @@ function getBaseUrlHost(baseUrl: string | undefined) {
 
 export function GET() {
   try {
-    const apiKey = process.env.AI_API_KEY;
-    const baseUrl = process.env.AI_BASE_URL;
-    const model = process.env.AI_MODEL;
+    const deepSeekKey = process.env.DEEPSEEK_API_KEY;
+  const apiKey = deepSeekKey || process.env.AI_API_KEY;
+    const baseUrl = deepSeekKey ? "https://api.deepseek.com" : process.env.AI_BASE_URL;
+    const model = deepSeekKey ? "deepseek-v4-pro" : process.env.AI_MODEL;
     const baseUrlHost = getBaseUrlHost(baseUrl);
     const hasBaseUrl = Boolean(baseUrl && baseUrlHost);
 

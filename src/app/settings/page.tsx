@@ -68,8 +68,8 @@ import type {
 import { cn } from "@/lib/utils";
 
 const envTemplate = `AI_API_KEY=your_api_key_here
-AI_BASE_URL=https://your-provider-compatible-endpoint
-AI_MODEL=your-model-name`;
+AI_BASE_URL=https://api.deepseek.com
+AI_MODEL=deepseek-v4-pro`;
 
 const generationModes: Array<{ value: GenerationMode; label: string; description: string }> = [
   { value: "prompt", label: "复制提示词模式", description: "生成结构化提示词，适合无 API 配置时使用。" },
@@ -151,13 +151,13 @@ export default function SettingsPage() {
   async function checkEnvStatus(showToast = true) {
     setChecking(true);
     try {
-      const response = await fetch("/api/env-status", { method: "GET" });
+      const response = await fetch((process.env.NEXT_PUBLIC_PRODDOC_PATH || "") + "/api/env-status", { method: "GET" });
       const data = (await response.json()) as EnvStatusResponse;
       setEnvStatus(data);
 
       if (showToast) {
         if (data.ready) toast.success("环境配置完整，可以测试 API 连接");
-        else toast.warning(data.error || "环境配置不完整，请检查 .env.local");
+        else toast.warning(data.error || "尚未配置模型服务，请联系管理员。");
       }
     } catch {
       toast.error("环境配置检查失败，请确认开发服务正在运行");
@@ -169,7 +169,7 @@ export default function SettingsPage() {
   async function testAiConnection() {
     setTesting(true);
     try {
-      const response = await fetch("/api/test-ai", { method: "POST" });
+      const response = await fetch((process.env.NEXT_PUBLIC_PRODDOC_PATH || "") + "/api/test-ai", { method: "POST" });
       const data = (await response.json()) as TestAiResponse;
 
       if (!response.ok || !data.ok) {
@@ -286,7 +286,7 @@ export default function SettingsPage() {
             </Badge>
             <h1 className="text-3xl font-bold tracking-tight text-slate-900 dark:text-slate-100">设置</h1>
             <p className="mt-3 max-w-3xl text-sm leading-7 text-slate-600 dark:text-slate-400">
-              管理本地运行环境、API 生成配置和默认生成偏好。API Key 只在服务端读取，页面不会展示真实密钥。
+              查看模型连接状态，设置默认生成偏好。密钥由服务器管理员维护，请勿在文档或提示词里填写。
             </p>
           </div>
           <IllustrationImage
@@ -308,7 +308,7 @@ export default function SettingsPage() {
               API 环境配置
             </CardTitle>
             <p className="text-sm leading-6 text-slate-600 dark:text-slate-400">
-              检查 `.env.local` 中的模型服务配置状态。修改环境变量后，需要重启 `npm run dev`。
+              这里仅显示连接状态和模型名称。更换密钥后，可在这里重新测试连接。
             </p>
           </CardHeader>
           <CardContent className="space-y-4">
@@ -364,19 +364,19 @@ export default function SettingsPage() {
                 {testing ? <Loader2 className="size-4 animate-spin" /> : <WandSparkles className="size-4" />}
                 测试 API 连接
               </Button>
-              <Button type="button" variant="outline" className="rounded-xl bg-white dark:bg-slate-900" onClick={() => void copyEnvTemplate()}>
+              {!process.env.NEXT_PUBLIC_PRODDOC_PATH && <><Button type="button" variant="outline" className="rounded-xl bg-white dark:bg-slate-900" onClick={() => void copyEnvTemplate()}>
                 <Clipboard className="size-4" />
                 复制 .env.local 模板
               </Button>
               <Button type="button" variant="ghost" onClick={() => setShowGuide((current) => !current)}>
                 查看配置说明
-              </Button>
+              </Button></>}
               <Button asChild variant="secondary" className="rounded-xl">
                 <Link href="/workspace">返回工作台</Link>
               </Button>
             </div>
 
-            {showGuide ? (
+            {!process.env.NEXT_PUBLIC_PRODDOC_PATH && showGuide ? (
               <div className="rounded-2xl border border-slate-200 bg-slate-50 p-4 dark:border-slate-800 dark:bg-slate-950">
                 <div className="text-sm font-semibold text-slate-900 dark:text-slate-100">配置说明</div>
                 <ol className="mt-3 list-decimal space-y-2 pl-5 text-sm leading-6 text-slate-600 dark:text-slate-400">

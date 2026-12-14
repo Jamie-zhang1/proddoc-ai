@@ -29,7 +29,7 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
           : "light";
 
     applyTheme(initialTheme);
-    if("serviceWorker" in navigator)void navigator.serviceWorker.register("/sw.js").catch(()=>undefined);
+    if("serviceWorker" in navigator)void navigator.serviceWorker.register((process.env.NEXT_PUBLIC_PRODDOC_PATH || "") + "/sw.js").catch(()=>undefined);
   }, []);
 
   const value = useMemo<ThemeContextValue>(

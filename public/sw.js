@@ -1,4 +1,5 @@
-const CACHE_NAME = "proddoc-ai-rebuild-2";
+const CACHE_NAME = "proddoc-ai-rebuild-3";
+const prefix = new URL(self.registration.scope).pathname.replace(/\/$/, "");
 const STATIC_ASSETS = [
   "/",
   "/workspace",
@@ -6,7 +7,7 @@ const STATIC_ASSETS = [
   "/history",
   "/settings",
   "/editor",
-];
+].map(path => prefix + (path === "/" && prefix ? "" : path));
 
 // Install: pre-cache shell
 self.addEventListener("install", (event) => {
@@ -36,7 +37,7 @@ self.addEventListener("fetch", (event) => {
   // Skip non-GET
   if (request.method !== "GET") return;
 
-  if(url.origin!==location.origin||url.pathname.startsWith("/api/")||request.headers.get("rsc")==="1")return;
+  if(url.origin!==location.origin||!url.pathname.startsWith(prefix + "/")||url.pathname.startsWith(prefix + "/api/")||request.headers.get("rsc")==="1")return;
   if(request.mode==="navigate"){
     event.respondWith(fetch(request).then(response=>{
       if(response.ok){

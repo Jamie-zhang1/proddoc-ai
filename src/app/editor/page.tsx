@@ -77,7 +77,7 @@ export default function Editor(){
     const base={original:body,range,mode};
     setBusy(true);setRevision(null);
     try{
-      const request=await fetch("/api/rewrite",{method:"POST",headers:{"Content-Type":"application/json"},
+      const request=await fetch((process.env.NEXT_PUBLIC_PRODDOC_PATH || "") + "/api/rewrite",{method:"POST",headers:{"Content-Type":"application/json"},
         signal:AbortSignal.timeout(120000),
         body:JSON.stringify({documentText:body,selectedText:range?.text||"",instruction,mode,referenceContext:buildReferenceContext(doc.draft)})});
       const res:RewriteResponse=await request.json();

@@ -21,7 +21,7 @@ type ChatCompletionResponse = {
 };
 
 const missingConfigMessage =
-  "尚未配置 AI_API_KEY / AI_BASE_URL / AI_MODEL，请先在 .env.local 中配置模型服务。";
+  "尚未配置模型服务，请联系管理员。";
 const maxSourceLength = 16000;
 
 function resolveChatCompletionUrl(baseUrl: string) {
@@ -396,9 +396,10 @@ export async function POST(request: Request) {
     return NextResponse.json<TemplateExtractResponse>({ ok: false, error: "请求过于频繁，请稍后再试" }, { status: 429 });
   }
 
-  const apiKey = process.env.AI_API_KEY;
-  const baseUrl = process.env.AI_BASE_URL;
-  const model = process.env.AI_MODEL;
+  const deepSeekKey = process.env.DEEPSEEK_API_KEY;
+  const apiKey = deepSeekKey || process.env.AI_API_KEY;
+  const baseUrl = deepSeekKey ? "https://api.deepseek.com" : process.env.AI_BASE_URL;
+  const model = deepSeekKey ? "deepseek-v4-pro" : process.env.AI_MODEL;
 
   if (!apiKey || !baseUrl || !model) return jsonError(missingConfigMessage, 500);
 
@@ -416,6 +417,7 @@ export async function POST(request: Request) {
 
   try {
     const response = await fetch(resolveChatCompletionUrl(baseUrl), {
+      redirect: "error",
       method: "POST",
       headers: {
         Authorization: `Bearer ${apiKey}`,
@@ -423,6 +425,7 @@ export async function POST(request: Request) {
       },
       body: JSON.stringify({
         model,
+        ...(model === "deepseek-v4-pro" ? {thinking: {type:"disabled"}} : {}),
         temperature: 0.25,
         messages: [
           {
@@ -438,7 +441,7 @@ export async function POST(request: Request) {
 
     const data = (await response.json().catch(() => null)) as ChatCompletionResponse | null;
     if (!response.ok) {
-      return jsonError(data?.error?.message || `模型服务调用失败，状态码：${response.status}`, response.status);
+      return jsonError(`模型服务调用失败，状态码：${response.status}`, response.status);
     }
 
     const content = data?.choices?.[0]?.message?.content?.trim();
@@ -453,7 +456,7 @@ export async function POST(request: Request) {
       return jsonError("结构识别响应超时，请缩短旧文件内容后重试。", 504);
     }
 
-    return jsonError(error instanceof Error ? error.message : "结构识别失败，请稍后重试。", 502);
+    return jsonError("结构识别失败，请稍后重试。", 502);
   } finally {
     clearTimeout(timeout);
   }

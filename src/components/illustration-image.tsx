@@ -21,7 +21,7 @@ export function IllustrationImage({
   return (
     <div className={cn("flex justify-center", className)}>
       <Image
-        src={src}
+        src={src.startsWith("/") ? (process.env.NEXT_PUBLIC_PRODDOC_PATH || "") + src : src}
         alt={alt}
         width={width}
         height={height}
