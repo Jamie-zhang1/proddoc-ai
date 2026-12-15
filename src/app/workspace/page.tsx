@@ -7,13 +7,13 @@ import {DocumentConfig} from "@/components/workspace/document-config";
 import {PaperArt} from "@/components/paper-cloud";
 import {GenerationPanel} from "@/components/workspace/generation-panel";
 import {ExportDialog} from "@/components/document-preview";
-import {TourOverlay,isTourCompleted} from "@/components/tour-overlay";
+import {TourOverlay} from "@/components/tour-overlay";
 import {buildPrompt} from "@/lib/prompt-builder";
 import {generateMockDocument} from "@/lib/document-generator";
 import {defaultDraft} from "@/lib/mock-data";
 import {getWorkspaceDraftAsync,saveWorkspaceDraft,saveSnapshot,getGenerationPreferences,saveActiveDocument,
   getActiveTemplate,detachTemplate,getModelParams,addActivity,clearActiveDocument} from "@/lib/storage";
-import {actions,modeLabels,modes,snapshot,sample} from "@/lib/workflow";
+import {actions,modeLabels,modes,snapshot,hasDraftMaterial,sampleDocument} from "@/lib/workflow";
 import type {WorkspaceDraft,GenerationMode} from "@/lib/types";
 
 type Pane="materials"|"settings"|"preview";
@@ -40,9 +40,15 @@ export default function Workspace(){
       const existing=await getWorkspaceDraftAsync();
       if(cancelled)return;
       const prefs=getGenerationPreferences(),active=getActiveTemplate();
-      let next={...defaultDraft,...(existing||prefs||{})};
+      let next={...defaultDraft,...prefs,...existing};
       const params=new URLSearchParams(window.location.search);
-      if(params.has("demo")&&!existing?.documentContent)next=sample();
+      if(params.has("demo")){
+        if(hasDraftMaterial(existing)||active)toast.info("已保留上次的草稿和模板，未载入示例。");
+        else {
+          next=sampleDocument();
+          next.sourcePrompt=next.prompt=buildPrompt(next);
+        }
+      }
       if(params.has("new"))setIntent("reset");
       if(params.has("new")||params.has("demo"))history.replaceState(history.state,"",(process.env.NEXT_PUBLIC_PRODDOC_PATH || "") + "/workspace");
       if(active&&active.id!==next.activeTemplateId){
@@ -53,7 +59,7 @@ export default function Workspace(){
       }
       if(!next.modules?.length&&next.moduleName)next.modules=[{parent:next.parentModule||"未分类",child:next.moduleName}];
       if(next.documentContent&&!next.sourcePrompt){next.sourcePrompt=next.prompt||buildPrompt(next);next.sourceMode=next.generationMode}
-      set(next);setReady(true);setTour(!isTourCompleted()&&!params.has("new"));
+      set(next);setReady(true);
       if(next.prompt&&!next.documentContent)setTab("prompt");
       const target=window.location.hash.slice(1);
       if(target==="materials"||target==="settings"||target==="preview")setPane(target);
@@ -162,12 +168,16 @@ export default function Workspace(){
     <div className="pd-steps">
       {steps.map(([v,name],i)=><button key={v} aria-pressed={pane===v} onClick={()=>v==="template"?router.push("/templates"):switchPane(v)}><small>0{i+1}</small>{name}</button>)}
       <span role="status">{saved}</span>
+      <button onClick={()=>setTour(true)}>使用指南</button>
       <button onClick={()=>execute("reset")} disabled={busy}>重置</button>
     </div>
     <div className="pd-grid">
       <aside className="pd-side" id="materials" tabIndex={-1}><PaperArt kind="file"/><ModuleSelector {...props}/></aside>
       <section className="pd-paper" id="preview" tabIndex={-1}>
-        <GenerationPanel {...props} tab={tab} changeTab={setTab} archive={archive} open={()=>void openEditor()} restore={()=>execute("restore")} more={()=>setExporting(true)} busy={busy} error={error}/>
+        <GenerationPanel {...props} start={()=>{
+          setPane("materials");
+          requestAnimationFrame(()=>document.getElementById(!d.productName.trim()?"productName":"child")?.focus());
+        }} tab={tab} changeTab={setTab} archive={archive} open={()=>void openEditor()} restore={()=>execute("restore")} more={()=>setExporting(true)} busy={busy} error={error}/>
       </section>
       <aside id="settings" tabIndex={-1} className="pd-side">
         <button className="pd-close" onClick={()=>switchPane("preview")}>关闭设置</button><PaperArt kind="swatches"/><DocumentConfig {...props}/>

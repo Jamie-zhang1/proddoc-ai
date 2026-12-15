@@ -4,13 +4,14 @@ import {useState} from "react";
 import {toast} from "sonner";
 import {copyText} from "@/lib/clipboard";
 import type {PanelProps} from "./module-selector";
+import {PaperArt} from "@/components/paper-cloud";
 import {modeLabels} from "@/lib/workflow";
 import {buildPrompt} from "@/lib/prompt-builder";
 
 type Props=PanelProps & {
   tab:"prompt"|"document"; changeTab:(v:"prompt"|"document")=>void;
   archive:()=>Promise<boolean>; open:()=>void; more:()=>void; restore:()=>void;
-  busy:boolean;error:string;
+  busy:boolean;error:string;start:()=>void;
 };
 function Reading({text}:{text:string}){
   return <article id="reading-copy" aria-label="文档正文">{text.split(/\r?\n/).map((line,i)=>{
@@ -20,7 +21,7 @@ function Reading({text}:{text:string}){
     return <p key={i}>{line.replace(/^[-*] /,"• ").split(/(\*\*[^*]+\*\*)/g).map((part,j)=>part.startsWith("**")&&part.endsWith("**")?<strong key={j}>{part.slice(2,-2)}</strong>:part)}</p>
   })}</article>
 }
-export function GenerationPanel({draft:d,update,tab,changeTab,archive,open,more,restore,busy,error}:Props){
+export function GenerationPanel({draft:d,update,tab,changeTab,archive,open,more,restore,busy,error,start}:Props){
   const [manual,setManual]=useState(false);
   const content=d.documentContent,has=!!content.trim();
   const changed=has&&d.sourcePrompt!==undefined&&buildPrompt(d)!==d.sourcePrompt;
@@ -60,11 +61,12 @@ export function GenerationPanel({draft:d,update,tab,changeTab,archive,open,more,
             <button disabled={!has} onClick={()=>{if(confirm("清空当前正文和提示词？产品配置与历史保留。")){update({documentContent:"",prompt:"",initialDocumentContent:"",sourcePrompt:undefined,sourceMode:undefined});setManual(false)}}}>清空结果</button>
           </details>
         </div>
-      </>:<div className="pd-empty">
-        <h1>{d.productName||"未命名产品"}<br/>{d.documentType}</h1>
-        <p>{d.moduleName||"先在材料中添加一个功能模块。"}</p>
-        <div className="blank-lines" aria-hidden="true"><i/><i/><i/><i/></div>
-        <button className="pd-link" onClick={()=>setManual(true)}>粘贴已有正文</button>
+      </>:<div className="pd-empty pd-start">
+        <div className="pd-papers"><PaperArt kind="photo"/><PaperArt kind="brief"/><PaperArt kind="pencil"/></div>
+        <h1>{d.productName.trim()||"写一份"+d.documentType}</h1>
+        <p>{busy?"正在根据材料整理正文…":!d.productName.trim()?"先写下产品名称，再添加要介绍的功能。":!d.moduleName?"添加一个功能模块，就可以开始写了。":d.moduleName+" · "+d.documentType}</p>
+        {(!d.productName.trim()||!d.moduleName)&&<button disabled={busy} className="pd-btn" onClick={start}>{d.productName.trim()?"添加功能模块":"填写产品名称"}</button>}
+        <button disabled={busy} className="pd-link" onClick={()=>setManual(true)}>粘贴已有正文</button>
       </div>}
     </>}
   </>

@@ -401,3 +401,73 @@ body:has(.pd-entry) .pd-header{background:transparent;border:0}
   .pd-side>svg[data-kind]{width:48px}
 }
 @media(prefers-reduced-motion:reduce){.scrap:is(:hover,:focus-visible) svg{transform:none}.pd-entry:has(.primary:is(:hover,:focus-visible)) .scrap{translate:none;scale:1}}
+
+/* A folded page, shared by the writing desk and preferences. */
+.pd-prefs{width:min(1080px,100%);margin:0 auto;display:grid;grid-template-columns:218px minmax(0,740px);justify-content:center;gap:clamp(42px,6vw,90px);padding:clamp(32px,5vh,60px) 32px 60px}
+.pd-prefs aside{padding:8px 0}
+.pd-index-art,.pd-papers{position:relative;isolation:isolate;pointer-events:none}
+.pd-index-art{width:128px;height:100px}
+:is(.pd-index-art,.pd-papers) svg{position:absolute;filter:drop-shadow(0 4px 3px #43351416)}
+.pd-index-art svg:first-child{width:108px;left:-10px;top:7px;transform:rotate(-9deg)}
+.pd-index-art svg:last-child{width:78px;right:-5px;bottom:1px;transform:rotate(-12deg)}
+.pd-prefs h1{font-size:34px;font-weight:680;letter-spacing:-1.2px;margin:8px 0 20px}
+.pd-prefs nav{display:grid;margin-bottom:28px}
+.pd-prefs nav button{font-size:16px;min-height:52px;display:flex;gap:14px;align-items:center;text-align:left;color:var(--soft);border-bottom:1px solid var(--rule)}
+.pd-prefs nav small,.pd-folio header{font:13px/1.5 ui-monospace,monospace;letter-spacing:.03em}
+.pd-prefs nav button:is(:hover,[aria-current]){color:var(--action);border-color:var(--action)}
+.pd-prefs nav button[aria-current]{font-weight:650}
+.pd-folio{min-width:0;min-height:min(660px,80vh);display:flex;flex-direction:column;padding:36px clamp(36px,4.8vw,68px) 20px;border:1px solid var(--rule);border-radius:3px;background:linear-gradient(225deg,var(--desk) 24px,#ecd48d 24.5px,#ffefc6 48px,transparent 48.5px) no-repeat top right/34px 34px,var(--sheet);box-shadow:0 4px 8px #37261308,0 12px 38px #3726130a;font-size:15px;overflow-wrap:anywhere}
+.pd-folio header,.pd-folio dl>div,.pd-folio footer{display:flex;gap:16px;align-items:center;justify-content:space-between}
+.pd-folio header{padding-bottom:16px;border-bottom:1px solid var(--rule);color:var(--soft)}
+.pd-folio h2{font-size:clamp(26px,2.9vw,36px);font-weight:670;letter-spacing:-.04em;margin:32px 0 8px}
+.pd-folio p,.pd-start p{line-height:1.8;color:var(--soft)}
+.pd-folio dl{margin:26px 0}
+.pd-folio dl>div{padding:17px 0;border-bottom:1px solid var(--rule);flex-wrap:wrap}
+.pd-folio dt{color:var(--soft)}
+.pd-folio dd{font-weight:550;min-width:0}
+.pd-folio kbd{display:inline-block;border:1px solid var(--rule);box-shadow:0 2px var(--rule);padding:3px 7px;margin-left:5px;border-radius:5px;font-size:13px}
+.pd-prefs .pd-link,.pd-prefs .pd-actions button{gap:8px}
+.pd-prefs .pd-actions{gap:6px 20px}
+.pd-prefs .pd-actions .pd-btn,.pd-start .pd-btn,.pd-work .pd-bar .primary{border-radius:32px;padding-inline:21px}
+.pd-prefs .pd-actions button.pd-danger{color:var(--error)}
+.pd-prefs button:disabled{opacity:.55}
+.pd-test-report{display:flex;align-items:center;gap:8px;margin:0 0 12px;font-size:14px;color:var(--soft)}
+.pd-test-report[data-result=ok]{color:var(--action)}
+.pd-test-report[data-result=failed],.pd-prefs [role=alert]{color:var(--error)}
+.pd-folio footer{justify-content:flex-end;margin-top:auto;padding:20px 0 5px}
+.pd-folio footer a{display:none}
+.pd-folio footer svg{width:84px;transform:rotate(8deg)}
+.pd-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px 24px;margin:26px 0 14px}
+.pd-fields.single{grid-template-columns:minmax(0,1fr)}
+.pd-fields :is(select,input:not([type=checkbox])){display:block;border:1px solid var(--edge);background:var(--sheet);border-radius:8px;min-height:46px;width:100%;padding:10px 12px;margin-top:8px}
+.pd-fields input[type=checkbox]{accent-color:var(--action);vertical-align:middle;width:18px;height:18px;margin-right:5px}
+.pd-folio details{border-top:1px solid var(--rule);margin:24px 0 0}
+.pd-folio summary{padding:16px 0;cursor:pointer;font-weight:600}
+.pd-folio pre{white-space:pre-wrap;overflow-wrap:anywhere}
+.pd-range{display:block;margin-top:20px}
+.pd-range output{float:right;font-variant-numeric:tabular-nums}
+.pd-range input{display:block;width:100%;accent-color:var(--action);height:32px}
+.pd-work .pd-paper .pd-start{display:flex;flex-direction:column;align-items:center;text-align:center;margin:auto 0;padding:24px 0 32px}
+.pd-start p{margin:0 0 22px;font-size:15px}
+.pd-start .pd-link{font-size:14px;margin-top:5px}
+.pd-papers{width:190px;height:128px;margin-bottom:10px}
+.pd-papers svg:nth-child(1){width:116px;left:0;top:14px;transform:rotate(-17deg)}
+.pd-papers svg:nth-child(2){width:128px;right:10px;top:6px;transform:rotate(9deg)}
+.pd-papers svg:nth-child(3){width:86px;right:-6px;bottom:0;transform:rotate(-14deg)}
+@media(max-width:840px){
+  .pd-prefs{display:block;padding:0 16px 32px;max-width:720px}
+  .pd-prefs aside{padding:10px 0 16px}
+  .pd-prefs aside>.pd-link,.pd-index-art{display:none}
+  .pd-prefs h1{margin:8px 0 4px;font-size:26px}
+  .pd-prefs nav{display:flex;gap:20px;overflow-x:auto;white-space:nowrap;margin:0;scrollbar-width:thin}
+  .pd-prefs nav button{gap:6px;min-height:46px;font-size:15px}
+  .pd-prefs nav small{display:none}
+  .pd-folio{padding:26px 22px 14px;min-height:auto}
+  .pd-folio h2{margin-top:22px}
+  .pd-folio footer{justify-content:space-between}
+  .pd-folio footer a{display:inline-flex}
+  .pd-folio footer svg{width:66px}
+  .pd-folio dl>div{gap:6px 12px;font-size:14px}
+  .pd-fields :is(input,select){font-size:16px}
+}
+@media(max-width:540px){.pd-fields{grid-template-columns:minmax(0,1fr)}.pd-folio header{font-size:12px}.pd-prefs .pd-actions{gap:4px 12px}.pd-prefs .pd-actions .pd-btn{padding-inline:14px}}
