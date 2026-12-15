@@ -18,14 +18,33 @@ const local=new Map();
 const memory={getItem:k=>local.get(k)??null,setItem:(k,v)=>local.set(k,v),removeItem:k=>local.delete(k)};
 Object.defineProperty(globalThis,"localStorage",{value:memory,configurable:true});
 globalThis.window={localStorage:memory};
-const {sample,previewModules,applyRevision,paragraph,snapshot}=require("../src/lib/workflow.ts");
+const {sample,sampleDocument,hasDraftMaterial,previewModules,applyRevision,paragraph,snapshot}=require("../src/lib/workflow.ts");
 const {exportDocx,exportMarkdown,batchExportDocx}=require("../src/lib/export-docx.ts");
-const {templates}=require("../src/lib/mock-data.ts");
+const {templates,defaultDraft}=require("../src/lib/mock-data.ts");
 const {buildPrompt}=require("../src/lib/prompt-builder.ts");
 const {generateMockDocument}=require("../src/lib/document-generator.ts");
 const storage=require("../src/lib/storage.ts");
 
 (async()=>{
+  assert(!hasDraftMaterial(null));
+  assert(!hasDraftMaterial({...defaultDraft,savedAt:"2026-12-01"}));
+  for(const material of [
+    {screenshots:[{id:"1"}]}, {referenceFiles:[{id:"2"}]}, {referenceWriting:"只填了参考资料"},
+    {specialRequirements:"请保留操作步骤"}, {activeTemplateId:"my-template"}, {keywords:"客户"},
+    {modules:[{parent:"客服",child:"转交"}]}, {documentContent:"修改后的正文"}, {prompt:"自定义提示词"},
+    {productType:"CRM 系统"}, {targetUser:"实施交付人员"}
+  ])assert(hasDraftMaterial({...defaultDraft,...material}),Object.keys(material)[0]);
+  const demo=sampleDocument();
+  assert.equal(demo.moduleName,"任务协作");
+  assert.equal(demo.initialDocumentContent,demo.documentContent);
+  assert.equal(demo.sourceMode,"mock");
+  assert(hasDraftMaterial(demo));
+  await exportDocx(snapshot(demo),{format:"minimal"});
+  const demoZip=await JSZip.loadAsync(await downloads.pop().blob.arrayBuffer());
+  const demoXml=await demoZip.file("word/document.xml").async("string");
+  for(const section of ["任务协作操作说明","一、功能概述","二、创建任务","三、跟进与完成","四、注意事项","选择负责人"])
+    assert(demoXml.includes(section),section);
+  console.log("PASS • draft protection and sample Word contents");
   const d=sample();
   assert.equal(d.modules.length,3);
   assert.equal(templates.length,6);

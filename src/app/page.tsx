@@ -1,4 +1,5 @@
 "use client";
+import {hasDraftMaterial} from "@/lib/workflow";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { PaperCloud } from "@/components/paper-cloud";
@@ -7,7 +8,7 @@ import { getWorkspaceDraftAsync } from "@/lib/storage";
 import type { WorkspaceDraft } from "@/lib/types";
 export default function Home(){
   const [draft,setDraft]=useState<WorkspaceDraft|null>(),[error,setError]=useState("");
-  useEffect(()=>{getWorkspaceDraftAsync().then(d=>setDraft(d&&(d.productName||d.moduleName||d.documentContent||d.prompt||d.referenceFiles?.length||d.screenshots?.length)?d:null)).catch(()=>setError("草稿未能完整恢复。请先检查备份与存储权限。"))},[]);
+  useEffect(()=>{getWorkspaceDraftAsync().then(d=>setDraft(hasDraftMaterial(d)?d:null)).catch(()=>setError("草稿未能完整恢复。请先检查备份与存储权限。"))},[]);
   return <main className="pd-entry">
     <PaperCloud/>
     <div className="desk-focus">

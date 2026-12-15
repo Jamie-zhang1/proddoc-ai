@@ -140,7 +140,7 @@ export const defaultDraft: WorkspaceDraft = {
   keywords: "",
   referenceWriting: "",
   specialRequirements: "",
-  generationMode: "prompt",
+  generationMode: process.env.NEXT_PUBLIC_PRODDOC_PATH ? "api" : "prompt",
   prompt: "",
   documentContent: "",
   screenshots: [],
